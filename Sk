@@ -20754,4 +20754,321 @@ AADg4ODg4ODg4O
                     pupR.CFrame = CFrame.new(ey + right * 0.85 + fwd * 0.32 + Vector3.new(0, 0.05, 0))
                     local tongueOn = (math.floor(t * 3) % 2 == 0)
                     tongue.Transparency = tongueOn and 0 or 1
-                    tongue.CFrame = CFrame.lookAt(hp + fwd * 2.1 - Vector3.new(0, 0.3, 0), hp + fwd * 3.4 - Vector3.new(0, 0.3, 0)
+                    tongue.CFrame = CFrame.lookAt(hp + fwd * 2.1 - Vector3.new(0, 0.3, 0), hp + fwd * 3.4 - Vector3.new(0, 0.3, 0))
+                    -- إكسسوارات الرأس
+                    for _, a in ipairs(accParts) do
+                        local sp = a.spec
+                        local o = hp + right * sp.off[1] + Vector3.new(0, sp.off[2], 0) + fwd * sp.off[3]
+                        if sp.bob then o = o + Vector3.new(0, math.sin(t * 6 + sp.off[1]) * 0.15, 0) end
+                        a.part.CFrame = CFrame.new(o)
+                    end
+                    -- الجسم والمفاصل
+                    local isBall = (sk.shape == "ball")
+                    for i = 2, n do
+                        local seg = bodyBalls[i]
+                        if seg then
+                            local d = 2.5 - (i - 2) / math.max(1, n - 2) * 0.9
+                            if not isBall then d = 2.8 - (i - 2) / math.max(1, n - 2) * 0.7 end
+                            seg.Size = Vector3.new(d, d, d)
+                            local prev = positions[i - 1]
+                            local dv = prev - positions[i]
+                            local yaw = (dv.Magnitude > 0.01) and math.atan2(-dv.X, -dv.Z) or 0
+                            local base = CFrame.new(positions[i] + Vector3.new(0, d / 2 + 0.1, 0))
+                            if sk.shape == "diamond" then
+                                seg.CFrame = base * CFrame.Angles(t * 2 + i * 0.3, yaw, 0.615)
+                            elseif sk.shape == "block" then
+                                seg.CFrame = base * CFrame.Angles(0, yaw, 0)
+                            else
+                                seg.CFrame = base
+                            end
+                            seg.Color = flashRed and RED or skinColor(sk, i, n, t)
+                        end
+                    end
+                    if isBall then
+                        for i = 1, n - 1 do
+                            local j = joints[i]
+                            if j then
+                                local d = 2.3 - (i - 1) / math.max(1, n - 2) * 0.9
+                                local mid = (positions[i] + positions[i + 1]) / 2
+                                j.Size = Vector3.new(d, d, d)
+                                j.CFrame = CFrame.new(mid + Vector3.new(0, (i == 1 and 1.5 or d / 2 + 0.1), 0))
+                                j.Color = flashRed and RED or skinColor(sk, i + 0.5, n, t)
+                            end
+                        end
+                    end
+                end
+
+                local function hideWorld()
+                    foodBall.CFrame = FAR
+                    foodLeaf.CFrame = FAR
+                    goldBall.CFrame = FAR
+                    goldRing.CFrame = FAR
+                    goldBack.Visible = false
+                end
+
+                local function updateBits(dt)
+                    for i = #bits, 1, -1 do
+                        local b = bits[i]
+                        b.life = b.life - dt
+                        if b.life <= 0 then
+                            b.p:Destroy()
+                            table.remove(bits, i)
+                        else
+                            b.v = b.v - Vector3.new(0, b.grav * dt, 0)
+                            b.p.CFrame = b.p.CFrame + b.v * dt
+                            local s = b.size * (b.life / b.max)
+                            b.p.Size = Vector3.new(s, s, s)
+                        end
+                    end
+                end
+
+                local function fitDist(width, depthFactor, aspect)
+                    local tanH = math.tan(math.rad(cam3d.FieldOfView / 2))
+                    local wFit = (width * 1.12) / (2 * tanH * math.max(0.3, aspect))
+                    local hFit = (width * 1.12 * depthFactor) / (2 * tanH)
+                    return math.max(wFit, hFit) + 8
+                end
+
+                local function render(dt, now)
+                    local t = now - clock0
+                    local sz = view3d.AbsoluteSize
+                    local aspect = (sz.Y > 0) and (sz.X / sz.Y) or 1.6
+
+                    if state == "lobby" or state == "shop" or state == "bag" then
+                        -- 👀 معاينة الدودة: تلتف على شكل دائرة
+                        local PN = 14
+                        ensureParts(PN)
+                        local R, stepA = 8.5, 0.343
+                        local th = t * 0.7
+                        local positions = {}
+                        for i = 1, PN do
+                            local a = th - (i - 1) * stepA
+                            positions[i] = Vector3.new(math.cos(a) * R, 0, math.sin(a) * R)
+                        end
+                        local fwdP = Vector3.new(-math.sin(th), 0, math.cos(th))
+                        drawSnake(positions, PN, fwdP, t, false)
+                        hideWorld()
+                        if curSkin.trail then
+                            trailT = trailT - dt
+                            if trailT <= 0 then
+                                trailT = 0.07
+                                trailBit(positions[PN] + Vector3.new(0, 1.2, 0), curSkin.trail)
+                            end
+                        end
+                        updateBits(dt)
+                        local dist = fitDist(R * 2 + 4, 0.9, aspect)
+                        local pitch = math.rad(48)
+                        local oa = t * 0.25
+                        local center = Vector3.new(0, 1, 0)
+                        local pos = center + Vector3.new(math.sin(oa) * math.cos(pitch) * dist, math.sin(pitch) * dist, math.cos(oa) * math.cos(pitch) * dist)
+                        cam3d.CFrame = CFrame.lookAt(pos, center)
+                        flashFrame.BackgroundTransparency = 1
+                    else
+                        local alpha = (state == "play" or state == "paused") and math.clamp(acc / tickDt, 0, 1) or 1
+                        local n = #cells
+                        ensureParts(n)
+                        local positions = {}
+                        for i = 1, n do
+                            local c = cells[i]
+                            local o = old[math.min(i, #old)] or c
+                            local ox, oz = o[1], o[2]
+                            if math.abs(c[1] - ox) > 1 or math.abs(c[2] - oz) > 1 then ox, oz = c[1], c[2] end
+                            positions[i] = wp(ox + (c[1] - ox) * alpha, oz + (c[2] - oz) * alpha)
+                        end
+                        local dv = Vector3.new(dir[1], 0, dir[2])
+                        face = face:Lerp(dv, math.min(1, dt * 14))
+                        if face.Magnitude < 0.05 then face = dv end
+                        local flashRed = deadRed and (math.floor((now - deadAt) * 10) % 2 == 0)
+                        drawSnake(positions, n, face, t, flashRed)
+
+                        -- الأكل
+                        if food then
+                            local p = wp(food[1], food[2])
+                            local bob = 1.4 + math.sin(t * 4) * 0.25
+                            foodBall.CFrame = CFrame.new(p + Vector3.new(0, bob, 0))
+                            foodLeaf.CFrame = CFrame.new(p + Vector3.new(0.3, bob + 1.2, 0)) * CFrame.Angles(0, t * 2, 0.4)
+                        else
+                            foodBall.CFrame = FAR
+                            foodLeaf.CFrame = FAR
+                        end
+                        if golden then
+                            local p = wp(golden[1], golden[2])
+                            local bob = 1.8 + math.sin(t * 6) * 0.35
+                            goldBall.CFrame = CFrame.new(p + Vector3.new(0, bob, 0))
+                            goldRing.CFrame = CFrame.new(p + Vector3.new(0, bob, 0)) * CFrame.Angles(t * 3, 0, math.pi / 2)
+                            local sc = 1 + math.sin(t * 8) * 0.08
+                            goldBall.Size = Vector3.new(2.7 * sc, 2.7 * sc, 2.7 * sc)
+                            goldBack.Visible = true
+                            goldFill.Size = UDim2.new(math.clamp(goldenT / 8, 0, 1), 0, 1, 0)
+                        else
+                            goldBall.CFrame = FAR
+                            goldRing.CFrame = FAR
+                            goldBack.Visible = false
+                        end
+
+                        -- أثر الذيل
+                        if curSkin.trail and state == "play" then
+                            trailT = trailT - dt
+                            if trailT <= 0 then
+                                trailT = 0.07
+                                trailBit(positions[n] + Vector3.new(0, 1.2, 0), curSkin.trail)
+                            end
+                        end
+                        updateBits(dt)
+
+                        -- الكاميرا: مناسبة لأي حجم شاشة
+                        local dist = fitDist(BOARD, 0.78, aspect)
+                        local pitch = math.rad(62)
+                        local sh = Vector3.new(0, 0, 0)
+                        if shake > 0 then
+                            sh = Vector3.new((math.random() - 0.5) * shake * 2, (math.random() - 0.5) * shake * 2, 0)
+                            shake = math.max(0, shake - dt * 2.2)
+                        end
+                        local center = Vector3.new(0, 0, 3)
+                        local pos = center + Vector3.new(math.sin(t * 0.4) * 1.5, math.sin(pitch) * dist, math.cos(pitch) * dist) + sh
+                        cam3d.CFrame = CFrame.lookAt(pos, center)
+
+                        if flash > 0 then
+                            flash = math.max(0, flash - dt * 1.4)
+                            flashFrame.BackgroundTransparency = 1 - flash * 0.6
+                        else
+                            flashFrame.BackgroundTransparency = 1
+                        end
+                    end
+
+                    if bannerT > 0 then
+                        bannerT = bannerT - dt
+                        bannerLbl.TextTransparency = math.clamp(1 - bannerT / 0.4, 0, 1)
+                        if bannerT <= 0 then bannerLbl.Text = "" bannerLbl.TextTransparency = 0 end
+                    end
+                end
+
+                local function frame(dt)
+                    dt = math.min(dt, 0.05)
+                    local now = os.clock()
+                    if magnetEnabled and not (data.features and data.features.magnet) then magnetEnabled = false end
+                    if emptyMapEnabled and not (data.features and data.features.emptyMap) then emptyMapEnabled = false end
+                    updateFeatureCircles(now)
+                    if magnetEnabled then
+                        if magnetActiveUntil > now then
+                            magnetBtn.Text = "🧲 " .. math.ceil(magnetActiveUntil - now) .. "ث"
+                            magnetStatus.Text = "يسحب التفاح القريب تدريجياً — متبقّي " .. math.ceil(magnetActiveUntil - now) .. " ثانية"
+                        elseif magnetReadyAt > now then
+                            magnetBtn.Text = "انتظار " .. math.ceil(magnetReadyAt - now) .. "ث"
+                            magnetStatus.Text = "جاهز بعد " .. math.ceil(magnetReadyAt - now) .. " ثانية"
+                        else
+                            magnetBtn.Text = "جاهز 🧲"
+                            magnetStatus.Text = "اضغط لتفعيل المغناطيس لمدة 5 ثوانٍ"
+                        end
+                    else
+                        magnetBtn.Text = "🧲 شفط التفاح: تشغيل"
+                        magnetStatus.Text = "الميزة متوقفة — اضغط لتفعيلها"
+                    end
+                    applyLayout()
+                    if state == "count" then
+                        local left = 3 - (now - countStart)
+                        if left <= 0 then
+                            state = "play"
+                            acc = 0
+                            cdLbl.Text = "🐍 انطلق!"
+                            task.delay(0.8, function()
+                                if running and cdLbl.Text == "🐍 انطلق!" then cdLbl.Text = "" end
+                            end)
+                            pcall(function() if _G.SkyGameAudio then _G.SkyGameAudio.Begin("snake", "action") end end)
+                        else
+                            cdLbl.Text = tostring(math.ceil(left))
+                        end
+                    elseif state == "play" then
+                        acc = acc + dt
+                        if acc >= tickDt then
+                            acc = acc - tickDt
+                            step()
+                        end
+                        if golden then
+                            goldenT = goldenT - dt
+                            if goldenT <= 0 then golden = nil end
+                        end
+                    end
+                    render(dt, now)
+                end
+
+                local errored = false
+                connections[#connections + 1] = RunService.RenderStepped:Connect(function(dt)
+                    if not running then return end
+                    local ok, err = pcall(frame, dt)
+                    if not ok and not errored then
+                        errored = true
+                        warn("[Sky] Snake frame: " .. tostring(err))
+                    end
+                end)
+            end)
+
+            if not okRun then
+                warn("[Sky] Snake error: " .. tostring(errRun))
+                local msg = Instance.new("TextLabel")
+                msg.BackgroundTransparency = 1
+                msg.Size = UDim2.new(1, 0, 0, 40)
+                msg.Position = UDim2.new(0, 0, 0.5, -20)
+                msg.Font = Enum.Font.Arcade
+                msg.TextSize = 18
+                msg.TextColor3 = Color3.fromRGB(255, 120, 120)
+                msg.Text = "⚠️ تعذر تشغيل اللعبة، اضغط خروج"
+                msg.ZIndex = Z + 5
+                msg.Parent = overlay
+            end
+        end
+
+        startBtn.Activated:Connect(launch)
+    end)()
+
+    -- ♟ لعبة الشطرنج: ضد الكمبيوتر، 3 مستويات، تراجع، ترقية البيدق، حركات متحركة.
+    ;(function()
+        local TweenService = game:GetService("TweenService")
+        local THEME = UI.TabColors[11] or Color3.fromRGB(80, 210, 120)
+        local Z = 9000
+
+        -- ==================== المحرك (قواعد + ذكاء) ====================
+        local Engine = (function()
+            local function inb(r, c) return r >= 1 and r <= 8 and c >= 1 and c <= 8 end
+            local function other(col) return col == "w" and "b" or "w" end
+            local KN = {{1,2},{2,1},{-1,2},{-2,1},{1,-2},{2,-1},{-1,-2},{-2,-1}}
+            local DIAG = {{1,1},{1,-1},{-1,1},{-1,-1}}
+            local ORTH = {{1,0},{-1,0},{0,1},{0,-1}}
+            local ALLD = {{1,1},{1,-1},{-1,1},{-1,-1},{1,0},{-1,0},{0,1},{0,-1}}
+
+            local function newState()
+                local b = {}
+                for r = 1, 8 do
+                    b[r] = {}
+                    for c = 1, 8 do b[r][c] = false end
+                end
+                local back = {"R","N","B","Q","K","B","N","R"}
+                for c = 1, 8 do
+                    b[1][c] = "b" .. back[c]
+                    b[2][c] = "bP"
+                    b[7][c] = "wP"
+                    b[8][c] = "w" .. back[c]
+                end
+                return {board = b, turn = "w", cast = {wK = true, wQ = true, bK = true, bQ = true}, ep = nil}
+            end
+
+            local function copyState(s)
+                local nb = {}
+                for r = 1, 8 do
+                    nb[r] = {}
+                    for c = 1, 8 do nb[r][c] = s.board[r][c] end
+                end
+                return {
+                    board = nb, turn = s.turn,
+                    cast = {wK = s.cast.wK, wQ = s.cast.wQ, bK = s.cast.bK, bQ = s.cast.bQ},
+                    ep = s.ep
+                }
+            end
+
+            local function isAttacked(b, r, c, by)
+                local pr = (by == "w") and (r + 1) or (r - 1)
+                for _, dc in ipairs({-1, 1}) do
+                    if inb(pr, c + dc) and b[pr][c + dc] == by .. "P" then return true end
+                end
+                for _, d in ipairs(KN) do
+                    local rr, cc = r + d[1], c + d[2]
