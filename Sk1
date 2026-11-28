@@ -8132,7 +8132,7 @@ AADg4ODg4ODg4O
                 local MON_R = 3.4 * C
                 local nearLamps = {}
                 -- 🔦 حالة الكشاف (I = شدة النور الحالية 0..1)
-                local FL = {on = true, bat = 100, I = 1, flickT = 0, flickOn = true, dead = false}
+                local FL = {on = true, bat = 100, I = 1, flickT = 0, flickOn = true, dead = false, EXL = {on = false, x = 0, z = 0}}
                 local function brightAt(x, z, f, src)
                     local b = 0.025
                     if math.abs(f * FH - pElev) < FH * 0.9 then
@@ -8174,6 +8174,13 @@ AADg4ODg4ODg4O
                             local a = 1 - md2 / MON_R
                             b = math.max(b, 0.55 * (a ^ 1.4))
                         end
+                    end
+                    -- 🔑 أثناء فتح الباب: نور دافي حول القفل والباب عشان يبين الأنيميشن
+                    if FL.EXL.on and f == 0 then
+                        local exx, exz = x - FL.EXL.x, z - FL.EXL.z
+                        local exd = math.sqrt(exx * exx + exz * exz)
+                        local exr = 3.2 * C
+                        if exd < exr then b = math.max(b, 0.95 * (1 - exd / exr)) end
                     end
                     if b > 1 then b = 1 end
                     return b
@@ -11428,7 +11435,7 @@ AADg4ODg4ODg4O
                     camKick = math.max(camKick, 0.18)
                     globalFlicker = math.max(globalFlicker, 1.3)
                     if keysCollected >= TOTAL_KEYS then
-                        hint.Text = "انفتح الباب! اهرب له 🚪 (الباب الخارجي بالدور الأرضي)"
+                        hint.Text = "جمعت المفاتيح كلها! 🔑 روح للباب الخارجي بالدور الأرضي وافتحه بالمفتاح 🚪"
                         hintTimer = 4
                     else
                         hint.Text = "الوحش صار أسرع 👹"
@@ -11569,6 +11576,260 @@ AADg4ODg4ODg4O
                     hintTimer = 4
                 end
 
+                -- 🔑🚪 فتح الباب الخارجي بالمفتاح: زر ← الكاميرا تقرب من القفل ← يدك (يد شخصيتك بروبلوكس) تدخل المفتاح وتلفه ← القفل ينفتح ← الباب يتأرجح
+                -- (مكتوب داخل دالة مستقلة عشان ما نزيد متغيرات على الدالة الكبيرة)
+                FL.EX = (function()
+                    local EX = {on = false, t = 0, opened = false, unlocked = false, near = false, ang = 0, doorT = 0, fin = false, armOn = false}
+                    local EX_TURN_AT, EX_UNLOCK_AT, EX_END_AT = 1.55, 2.15, 3.2
+                    local EX_OPEN_MAX = math.rad(105)
+                    local KS = 0.28                       -- حجم المفتاح بيدك
+                    local GRIP, TIPOFF = 2.6 * KS, 4.3 * KS -- مكان الإمساك + طول المفتاح للأمام
+                    local armK = 1.35                     -- تكبير الذراع (منظور أول شخص)
+
+                    local function S(x) x = math.clamp(x, 0, 1) return x * x * (3 - 2 * x) end
+                    local function segCF(a, b, up)
+                        return CFrame.lookAt((a + b) / 2, b, up) * CFrame.Angles(math.pi / 2, 0, 0)
+                    end
+
+                    -- 🔘 زر "افتح الباب"
+                    local btn = Instance.new("TextButton")
+                    btn.Name = "ExitDoorUnlockBtn"
+                    btn.AnchorPoint = Vector2.new(0.5, 1)
+                    btn.Position = UDim2.new(0.5, 0, 0.78, 0)
+                    btn.Size = UDim2.new(0, 190, 0, 52)
+                    btn.BackgroundColor3 = Color3.fromRGB(120, 85, 15)
+                    btn.BackgroundTransparency = 0.1
+                    btn.BorderSizePixel = 0
+                    btn.Font = Enum.Font.Arcade
+                    btn.TextSize = 22
+                    btn.TextColor3 = Color3.new(1, 1, 1)
+                    btn.Text = "🔑 افتح الباب"
+                    btn.Visible = false
+                    btn.ZIndex = Z + 14
+                    btn.Parent = overlay
+                    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 12)
+                    local bst = Instance.new("UIStroke", btn)
+                    bst.Color = Color3.fromRGB(255, 215, 90)
+                    bst.Thickness = 2
+
+                    -- 📍 معلومات القفل والباب
+                    local lockPos = padlock.Position
+                    local padCF0 = padlock.CFrame
+                    local n = dBase.LookVector                 -- يشير لداخل القصر (جهتك)
+                    local hx = -DW / 2                         -- مفصلة الباب (الطرف الأيسر)
+                    FL.EXL.x, FL.EXL.z = lockPos.X, lockPos.Z
+                    local camPos = lockPos + n * 2.9 + Vector3.new(0, -0.5, 0)
+                    local look0 = CFrame.lookAt(camPos, lockPos)
+                    local camCF = CFrame.lookAt(camPos, lockPos + look0.RightVector * 0.5)
+
+                    -- 💪 بناء الذراع من شخصيتك (R15 أو R6) + المفتاح
+                    local arm = nil
+                    local function buildArm()
+                        local a = {}
+                        local plr = game:GetService("Players").LocalPlayer
+                        local char = plr and plr.Character
+                        local function cleanClone(src)
+                            if not src then return nil end
+                            local ok, c = pcall(function() return src:Clone() end)
+                            if not ok or not c then return nil end
+                            for _, d in ipairs(c:GetDescendants()) do
+                                if d:IsA("JointInstance") or d:IsA("Attachment") or d:IsA("LuaSourceContainer")
+                                    or d:IsA("Sound") or d:IsA("Constraint") or d:IsA("ParticleEmitter")
+                                    or d:IsA("Light") or d:IsA("Highlight") then
+                                    pcall(function() d:Destroy() end)
+                                end
+                            end
+                            c.Anchored = true
+                            c.CanCollide = false
+                            c.CanQuery = false
+                            c.CanTouch = false
+                            c.CastShadow = false
+                            c.Transparency = 0
+                            return c
+                        end
+                        local ru = char and char:FindFirstChild("RightUpperArm")
+                        local rl = char and char:FindFirstChild("RightLowerArm")
+                        local rh = char and char:FindFirstChild("RightHand")
+                        if ru and rl and rh then
+                            local p1, p2, p3 = cleanClone(ru), cleanClone(rl), cleanClone(rh)
+                            if p1 and p2 and p3 then
+                                a.kind, a.upper, a.lower, a.hand = "R15", p1, p2, p3
+                                a.parts = {p1, p2, p3}
+                                for _, p in ipairs(a.parts) do p.Size = p.Size * armK end
+                            end
+                        end
+                        if not a.kind then
+                            local r6 = char and char:FindFirstChild("Right Arm")
+                            local p1 = r6 and cleanClone(r6)
+                            if p1 then
+                                a.kind, a.upper, a.parts = "R6", p1, {p1}
+                                a.w, a.d = p1.Size.X * armK, p1.Size.Z * armK
+                            end
+                        end
+                        if not a.kind then -- احتياط: ذراع بلون ذراع شخصيتك
+                            local col = Color3.fromRGB(234, 184, 146)
+                            pcall(function()
+                                local bc = char and char:FindFirstChildOfClass("BodyColors")
+                                if bc then col = bc.RightArmColor3 end
+                            end)
+                            local function blk(sx, sy, sz)
+                                local p = Instance.new("Part")
+                                p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+                                p.Material = Enum.Material.SmoothPlastic
+                                p.Color = col
+                                p.Size = Vector3.new(sx, sy, sz) * armK
+                                return p
+                            end
+                            a.kind = "R15"
+                            a.upper, a.lower, a.hand = blk(1, 1.17, 1), blk(0.85, 1.05, 0.85), blk(0.9, 0.35, 0.9)
+                            a.parts = {a.upper, a.lower, a.hand}
+                        end
+                        local km = makeKeyModel()
+                        for _, d in ipairs(km:GetChildren()) do
+                            if d:IsA("Part") and d.Shape == Enum.PartType.Ball then d:Destroy() end -- نشيل هالة المفتاح الكبيرة
+                        end
+                        pcall(function() km:ScaleTo(KS) end)
+                        a.key = km
+                        return a
+                    end
+
+                    local function hideArm()
+                        if not (EX.armOn and arm) then return end
+                        EX.armOn = false
+                        for _, p in ipairs(arm.parts) do p.Parent = nil end
+                        arm.key.Parent = nil
+                    end
+
+                    -- 🎬 وضعية اليد والمفتاح حسب الوقت
+                    local function pose(t)
+                        local cf = cam3d.CFrame
+                        local L = cf:PointToObjectSpace(lockPos)
+                        local Hg0 = Vector3.new(1.8, -2.4, -0.8)
+                        local Hg1 = L + Vector3.new(0.65, -0.35, TIPOFF + 0.35)
+                        local Hg2 = L + Vector3.new(0, 0, TIPOFF)
+                        local u1, u2, u3 = S((t - 0.45) / 0.65), S((t - 1.15) / 0.55), S((t - 2.25) / 0.6)
+                        local Hg = Hg0:Lerp(Hg1, u1):Lerp(Hg2, u2):Lerp(Hg0, u3)
+                        local dl = L - Hg
+                        if dl.Magnitude < 0.01 then dl = Vector3.new(0, 0, -1) end
+                        local dW = cf:VectorToWorldSpace(dl.Unit)
+                        local HgW = cf:PointToWorldSpace(Hg)
+                        local sh = cf:PointToWorldSpace(Vector3.new(0.8, -1.1, -0.2))
+                        local up = cf.UpVector
+                        if arm.kind == "R15" then
+                            local lh, l1, l2 = arm.hand.Size.Y, arm.upper.Size.Y, arm.lower.Size.Y
+                            local wrist = HgW - dW * (lh * 0.5)
+                            local v = wrist - sh
+                            local reach = (l1 + l2) * 0.999
+                            if v.Magnitude > reach then wrist = sh + v.Unit * reach v = wrist - sh end
+                            local dist = math.max(v.Magnitude, 0.05)
+                            local dir = v / dist
+                            local aa = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist)
+                            local hh = math.sqrt(math.max(l1 * l1 - aa * aa, 0))
+                            local pole = cf:VectorToWorldSpace(Vector3.new(0.6, -1, 0.35))
+                            pole = pole - dir * pole:Dot(dir)
+                            if pole.Magnitude < 1e-3 then pole = up end
+                            local E = sh + dir * aa + pole.Unit * hh
+                            arm.upper.CFrame = segCF(sh, E, up)
+                            arm.lower.CFrame = segCF(E, wrist, up)
+                            arm.hand.CFrame = segCF(wrist, wrist + dW * lh, up)
+                        else -- R6: ذراع وحدة
+                            local tip = HgW + dW * 0.15
+                            local v = tip - sh
+                            local dist = math.max(v.Magnitude, 0.05)
+                            arm.upper.Size = Vector3.new(arm.w, dist, arm.d)
+                            arm.upper.CFrame = segCF(sh, tip, up)
+                        end
+                        local P = HgW + dW * GRIP
+                        local turn = S((t - EX_TURN_AT - 0.1) / 0.5) * math.rad(100)
+                        arm.key:PivotTo(CFrame.lookAt(P, P + dW, up) * CFrame.Angles(math.pi / 2, 0, 0) * CFrame.Angles(0, turn, 0))
+                        if not EX.armOn then
+                            EX.armOn = true
+                            for _, p in ipairs(arm.parts) do p.Parent = scene end
+                            arm.key.Parent = scene
+                        end
+                    end
+
+                    -- ▶️ الضغط على الزر
+                    btn.Activated:Connect(function()
+                        if state ~= "play" or EX.on or EX.unlocked or keysCollected < TOTAL_KEYS then return end
+                        EX.on, EX.t, EX.s1 = true, 0, false
+                        EX.near = false
+                        btn.Visible = false
+                        moveVec = Vector2.new(0, 0)
+                    end)
+
+                    -- ⏱️ كل فريم: الزر + توقيت الأنيميشن + تأرجح الباب
+                    function EX.update(dt)
+                        local near = false
+                        if state == "play" and not EX.on and not EX.unlocked and keysCollected >= TOTAL_KEYS and pf == 0 and not H.hs.on then
+                            local ex, ez = ecx - px, ecz - py
+                            near = (ex * ex + ez * ez) < (1.0 * C) ^ 2
+                        end
+                        if near ~= EX.near then EX.near = near btn.Visible = near end
+
+                        if EX.on then
+                            if state ~= "play" then
+                                EX.on = false
+                            else
+                                EX.t = EX.t + dt
+                                if not EX.s1 and EX.t >= EX_TURN_AT then
+                                    EX.s1 = true
+                                    playKeySFX()
+                                end
+                                if not EX.unlocked and EX.t >= EX_UNLOCK_AT then
+                                    EX.unlocked, EX.doorT = true, 0
+                                    playHorrorSFX("FlashOn", 0.6, 1.8, 0)       -- طقّة القفل
+                                    doorStrip.Color = Color3.fromRGB(80, 255, 140)
+                                    if HorrorSFX.DoorOpen then playHorrorSFX("DoorOpen", nil, 1, 0) end
+                                end
+                                if EX.t >= EX_END_AT then
+                                    EX.on = false
+                                    hint.Text = "انفتح الباب! اهرب له 🚪"
+                                    hint.Visible = true
+                                    hintTimer = 3.5
+                                end
+                            end
+                        end
+
+                        if EX.unlocked and not EX.fin then
+                            EX.doorT = EX.doorT + dt
+                            local pu = math.clamp((EX.doorT - 0.45) / 1.8, 0, 1)
+                            local e = 1 - (1 - pu) ^ 3
+                            EX.ang = EX_OPEN_MAX * e
+                            doorSlab.CFrame = dBase * CFrame.new(hx, 0, 0) * CFrame.Angles(0, -EX.ang, 0) * CFrame.new(-hx, 0, 0) * CFrame.new(0, 7.2, 0.15)
+                            doorGlow.Transparency = 1 - 0.85 * e
+                            local pf2 = math.clamp(EX.doorT / 0.55, 0, 1)   -- القفل يطيح
+                            padlock.CFrame = padCF0 * CFrame.new(0, -3.6 * pf2 * pf2, -0.5 * pf2) * CFrame.Angles(pf2 * 1.3, 0, pf2 * 0.7)
+                            padlock.Transparency = math.clamp((pf2 - 0.5) * 2, 0, 1)
+                            if pu >= 0.5 then EX.opened = true end
+                            if pu >= 1 and pf2 >= 1 then EX.fin = true end
+                        end
+                        FL.EXL.on = EX.on or (EX.unlocked and not EX.fin)
+                    end
+
+                    -- 🎥 بعد ما تتحدد كاميرا اللاعب: نقرّبها للقفل ونرسم اليد والمفتاح
+                    function EX.apply()
+                        if EX.on and state == "play" then
+                            if arm == nil then
+                                local ok, res = pcall(buildArm)
+                                arm = ok and res or false
+                                if not ok then warn("[HorrorEscape] arm: " .. tostring(res)) end
+                            end
+                            local t = EX.t
+                            local blend = S(t / 0.7) * (1 - S((t - 2.5) / 0.7))
+                            cam3d.CFrame = cam3d.CFrame:Lerp(camCF, blend)
+                            if arm then
+                                local ok, err = pcall(pose, t)
+                                if not ok then warn("[HorrorEscape] arm pose: " .. tostring(err)) end
+                            end
+                        else
+                            hideArm()
+                        end
+                    end
+
+                    return EX
+                end)()
+
                 local function step(dt)
                     if PZ.open then return end -- اللعبة تتوقف وانت تكتب الأرقام
                     t = t + dt
@@ -11592,6 +11853,7 @@ AADg4ODg4ODg4O
                             turnRemain = turnRemain - st
                         end
                         if H.hs.on then vx, vy = 0, 0 end -- 🚪 ما تتحرك وانت بالدولاب
+                        if FL.EX.on then vx, vy = 0, 0 end -- 🔑 ثابت وانت تفتح الباب بالمفتاح
                     local mag = math.sqrt(vx * vx + vy * vy)
                         if mag > 1 then vx, vy = vx / mag, vy / mag; mag = 1 end
                         local sn, cs = math.sin(yaw), math.cos(yaw)
@@ -11849,7 +12111,7 @@ AADg4ODg4ODg4O
                             end
                         end
                         hs.near = nearH
-                        local showH = (state == "play") and not hs.anim and not hs.opening and (hs.on or nearH ~= nil)
+                        local showH = (state == "play") and not FL.EX.on and not hs.anim and not hs.opening and (hs.on or nearH ~= nil)
                         if showH ~= hs.vis then
                             hs.vis = showH
                             hs.btn.Visible = showH
@@ -11882,27 +12144,26 @@ AADg4ODg4ODg4O
                         end
                     end
 
-                    -- 🚪 الباب
-                    if keysCollected >= TOTAL_KEYS and doorProg < 1 then
-                        doorProg = math.min(1, doorProg + dt * 0.7)
-                        doorSlab.CFrame = dBase * CFrame.new(0, 7.2 + 14.4 * doorProg, 0.15)
-                        doorSlab.Transparency = doorProg
-                        doorGlow.Transparency = 1 - 0.85 * doorProg
-                        doorStrip.Color = Color3.fromRGB(80, 255, 140)
-                        padlock.Transparency = 1
-                    end
+                    -- 🚪 الباب الخارجي: ما يفتح لحاله، لازم الزر + المفتاح (الأنيميشن فوق)
+                    FL.EX.update(dt)
 
                     -- المخرج
                     if state == "play" then
                         local ed = math.sqrt((ecx - px) ^ 2 + (ecz - py) ^ 2)
                         if pf == 0 and ed < 0.6 * C then
-                            if keysCollected >= TOTAL_KEYS then
+                            if FL.EX.opened then
                                 state = "won"
                                 endTimer = 0
                                 moveVec = Vector2.new(0, 0)
                                 knob.Position = UDim2.new(0.5, 0, 0.5, 0)
                                 globalFlicker = 0
                                 pcall(function() if _G.SkyGameAudio then _G.SkyGameAudio.End("horror") end end)
+                            elseif keysCollected >= TOTAL_KEYS then
+                                if not FL.EX.on then
+                                    hint.Text = "افتح الباب بالمفتاح 🔑 (اضغط الزر)"
+                                    hint.Visible = true
+                                    hintTimer = 1.5
+                                end
                             else
                                 hint.Text = "لازم تجمع " .. TOTAL_KEYS .. " مفاتيح 🔑"
                                 hint.Visible = true
@@ -12063,6 +12324,7 @@ AADg4ODg4ODg4O
                         * CFrame.Angles(0, yaw + walkYaw, 0)
                         * CFrame.Angles(pitch + walkPitch, 0, 0)
                         * CFrame.Angles(0, 0, roll)
+                    FL.EX.apply() -- 🔑 كاميرا فتح الباب + يد شخصيتك
                     SP.fov = SP.fov + ((SP.on and 7 or 0) - SP.fov) * math.min(1, dt * 6) -- 🏃 الركض يوسّع الرؤية شوي
                     cam3d.FieldOfView = 78 + SP.fov + H.hs.halu * 5 * math.sin(os.clock() * 2.3) - close * 7 + close * 2 * math.sin(os.clock() * 9)
 
