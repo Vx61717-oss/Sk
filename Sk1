@@ -20754,5 +20754,4 @@ AADg4ODg4ODg4O
                     pupR.CFrame = CFrame.new(ey + right * 0.85 + fwd * 0.32 + Vector3.new(0, 0.05, 0))
                     local tongueOn = (math.floor(t * 3) % 2 == 0)
                     tongue.Transparency = tongueOn and 0 or 1
-                    tongue.CFrame = CFrame.lookAt(hp + fwd * 2.1 - Vector3.new(0, 0.3, 0), hp + fwd * 3.4 - Vector3.new(0, 0.3, 0))
-                    -- إكسسوارات الرأس
+                    tongue.CFrame = CFrame.lookAt(hp + fwd * 2.1 - Vector3.new(0, 0.3, 0), hp + fwd * 3.4 - Vector3.new(0, 0.3, 0)
