@@ -9747,6 +9747,19 @@ end)()
         end
     end, UI.Page1)
 
+    -- تحديث داخلي للتثبيت كل فترة؛ لا يغيّر حالة الزر ولا يعرض إشعارات.
+    task.spawn(function()
+        while task.wait(0.75) do
+            if State.CharacterFreezeActive then
+                SetCharacterFrozen(false)
+                task.wait(0.05)
+                if State.CharacterFreezeActive then
+                    SetCharacterFrozen(true)
+                end
+            end
+        end
+    end)
+
     NewItem("مانع الطيران", "Button", function(s)
         State.AntiFlingActive = s
         if s then
