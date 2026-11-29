@@ -9747,16 +9747,14 @@ end)()
         end
     end, UI.Page1)
 
-    -- إعادة تطبيق منع الحركة داخليًا دون إطفاء حالة الزر أو تغيير مكان الشخصية.
+    -- تحديث داخلي للتثبيت كل فترة؛ لا يغيّر حالة الزر ولا يعرض إشعارات.
     task.spawn(function()
         while task.wait(0.75) do
             if State.CharacterFreezeActive then
-                local character = LocalPlayer.Character
-                local hum = character and character:FindFirstChildOfClass("Humanoid")
-                if hum then
-                    hum.WalkSpeed = 0
-                    hum.JumpPower = 0
-                    hum.JumpHeight = 0
+                SetCharacterFrozen(false)
+                task.wait(0.05)
+                if State.CharacterFreezeActive then
+                    SetCharacterFrozen(true)
                 end
             end
         end
