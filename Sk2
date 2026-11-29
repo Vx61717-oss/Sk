@@ -9684,23 +9684,55 @@ end)()
 
     NewItem("القفز اللانهائي", "Button", function(s) State.InfJump = s; if s then OK("♾️ قفز لانهائي: مفعل") else OK("♾️ قفز لانهائي: معطل") end end, UI.Page1)
 
-    -- تثبيت الشخصية: تثبيت جذر الشخصية مع دعم إعادة الظهور.
+    -- تثبيت الحركة دون Anchored حتى تظل أنظمة المسك/السحب قادرة على تحريك الشخصية.
     State.CharacterFreezeActive = false
+    local freezeSaved = setmetatable({}, {__mode = "k"})
+
     local function SetCharacterFrozen(frozen)
         State.CharacterFreezeActive = frozen
         local character = LocalPlayer.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")
+        local hum = character and character:FindFirstChildOfClass("Humanoid")
+
+        -- لا نثبت الجذر؛ هذا قد يسبب اختلاف مكان الشخصية بين العميل والسيرفر عند سحبها.
         if root and root:IsA("BasePart") then
-            root.Anchored = frozen
+            root.Anchored = false
+        end
+
+        if hum then
+            if frozen then
+                if not freezeSaved[hum] then
+                    freezeSaved[hum] = {
+                        WalkSpeed = hum.WalkSpeed,
+                        JumpPower = hum.JumpPower,
+                        JumpHeight = hum.JumpHeight,
+                        AutoRotate = hum.AutoRotate,
+                    }
+                end
+                hum.WalkSpeed = 0
+                hum.JumpPower = 0
+                hum.JumpHeight = 0
+            else
+                local saved = freezeSaved[hum]
+                if saved then
+                    hum.WalkSpeed = saved.WalkSpeed
+                    hum.JumpPower = saved.JumpPower
+                    hum.JumpHeight = saved.JumpHeight
+                    hum.AutoRotate = saved.AutoRotate
+                    freezeSaved[hum] = nil
+                end
+            end
         end
     end
 
     LocalPlayer.CharacterAdded:Connect(function(character)
         if State.CharacterFreezeActive then
             task.defer(function()
+                local hum = character:WaitForChild("Humanoid", 5)
                 local root = character:WaitForChild("HumanoidRootPart", 5)
-                if root and State.CharacterFreezeActive then
-                    root.Anchored = true
+                if State.CharacterFreezeActive and hum then
+                    if root and root:IsA("BasePart") then root.Anchored = false end
+                    SetCharacterFrozen(true)
                 end
             end)
         end
@@ -9709,7 +9741,7 @@ end)()
     NewItem("تثبيت الشخصية", "Button", function(enabled)
         SetCharacterFrozen(enabled)
         if enabled then
-            OK("📌 تم تثبيت الشخصية")
+            OK("📌 تم تثبيت الحركة — يمكن سحبك")
         else
             OK("🔓 تم إلغاء تثبيت الشخصية")
         end
