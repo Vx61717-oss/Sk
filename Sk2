@@ -9684,6 +9684,37 @@ end)()
 
     NewItem("القفز اللانهائي", "Button", function(s) State.InfJump = s; if s then OK("♾️ قفز لانهائي: مفعل") else OK("♾️ قفز لانهائي: معطل") end end, UI.Page1)
 
+    -- تثبيت الشخصية: تثبيت جذر الشخصية مع دعم إعادة الظهور.
+    State.CharacterFreezeActive = false
+    local function SetCharacterFrozen(frozen)
+        State.CharacterFreezeActive = frozen
+        local character = LocalPlayer.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if root and root:IsA("BasePart") then
+            root.Anchored = frozen
+        end
+    end
+
+    LocalPlayer.CharacterAdded:Connect(function(character)
+        if State.CharacterFreezeActive then
+            task.defer(function()
+                local root = character:WaitForChild("HumanoidRootPart", 5)
+                if root and State.CharacterFreezeActive then
+                    root.Anchored = true
+                end
+            end)
+        end
+    end)
+
+    NewItem("تثبيت الشخصية", "Button", function(enabled)
+        SetCharacterFrozen(enabled)
+        if enabled then
+            OK("📌 تم تثبيت الشخصية")
+        else
+            OK("🔓 تم إلغاء تثبيت الشخصية")
+        end
+    end, UI.Page1)
+
     NewItem("مانع الطيران", "Button", function(s)
         State.AntiFlingActive = s
         if s then
