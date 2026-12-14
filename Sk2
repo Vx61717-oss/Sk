@@ -1,677 +1,3 @@
-                    [Enum.KeyCode.LeftShift] = "d", [Enum.KeyCode.RightShift] = "d",
-                    [Enum.KeyCode.S] = "d", [Enum.KeyCode.Down] = "d"
-                }
-                connections[#connections + 1] = UserInputService.InputBegan:Connect(function(i)
-                    local k = keyMap[i.KeyCode]
-                    if k and not UserInputService:GetFocusedTextBox() then hold[k] = true end
-                end)
-                connections[#connections + 1] = UserInputService.InputEnded:Connect(function(i)
-                    local k = keyMap[i.KeyCode]
-                    if k then hold[k] = false end
-                end)
-
-                -- 🏁 اللوحة (قائمة / فوز / خسارة)
-                local panel = Instance.new("Frame")
-                panel.AnchorPoint = Vector2.new(0.5, 0.5)
-                panel.Position = UDim2.fromScale(0.5, 0.5)
-                panel.Size = UDim2.new(0, 330, 0, 300)
-                panel.BackgroundColor3 = Color3.fromRGB(14, 15, 26)
-                panel.BackgroundTransparency = 0.1
-                panel.BorderSizePixel = 0
-                panel.ZIndex = Z + 10
-                panel.Parent = overlay
-                Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
-                local pStroke = Instance.new("UIStroke", panel)
-                pStroke.Color = THEME
-                pStroke.Thickness = 1.5
-
-                local pTitle = Instance.new("TextLabel")
-                pTitle.BackgroundTransparency = 1
-                pTitle.Size = UDim2.new(1, -20, 0, 34)
-                pTitle.Position = UDim2.new(0, 10, 0, 10)
-                pTitle.Font = Enum.Font.Arcade
-                pTitle.TextSize = 24
-                pTitle.TextColor3 = Color3.new(1, 1, 1)
-                pTitle.ZIndex = Z + 11
-                pTitle.Parent = panel
-
-                local pMsg = Instance.new("TextLabel")
-                pMsg.BackgroundTransparency = 1
-                pMsg.Size = UDim2.new(1, -20, 0, 100)
-                pMsg.Position = UDim2.new(0, 10, 0, 48)
-                pMsg.Font = Enum.Font.Arcade
-                pMsg.TextSize = 13
-                pMsg.TextWrapped = true
-                pMsg.TextYAlignment = Enum.TextYAlignment.Top
-                pMsg.TextColor3 = Color3.fromRGB(205, 205, 220)
-                pMsg.ZIndex = Z + 11
-                pMsg.Parent = panel
-
-                local swatches = {}
-                local function refreshSwatches()
-                    for i, s in ipairs(swatches) do
-                        local st = s:FindFirstChildOfClass("UIStroke")
-                        if st then st.Transparency = (i == colIdx) and 0 or 1 end
-                    end
-                end
-                for i, c in ipairs(CAR_COLORS) do
-                    local s = Instance.new("TextButton")
-                    s.Size = UDim2.new(0, 38, 0, 38)
-                    s.Position = UDim2.new(0.5, (i - 3) * 48 - 19, 0, 152)
-                    s.BackgroundColor3 = c
-                    s.BorderSizePixel = 0
-                    s.AutoButtonColor = false
-                    s.Text = ""
-                    s.ZIndex = Z + 11
-                    s.Parent = panel
-                    Instance.new("UICorner", s).CornerRadius = UDim.new(1, 0)
-                    local st = Instance.new("UIStroke", s)
-                    st.Color = Color3.new(1, 1, 1)
-                    st.Thickness = 3
-                    st.Transparency = 1
-                    s.Activated:Connect(function()
-                        colIdx = i
-                        refreshSwatches()
-                        mkPlayerCar()
-                    end)
-                    swatches[i] = s
-                end
-                refreshSwatches()
-
-                local altBtn = Instance.new("TextButton")
-                altBtn.Size = UDim2.new(0.7, 0, 0, 34)
-                altBtn.AnchorPoint = Vector2.new(0.5, 1)
-                altBtn.Position = UDim2.new(0.5, 0, 1, -66)
-                altBtn.BackgroundColor3 = Color3.fromRGB(60, 70, 110)
-                altBtn.BorderSizePixel = 0
-                altBtn.AutoButtonColor = false
-                altBtn.Font = Enum.Font.Arcade
-                altBtn.TextSize = 15
-                altBtn.TextColor3 = Color3.new(1, 1, 1)
-                altBtn.ZIndex = Z + 11
-                altBtn.Visible = false
-                altBtn.Parent = panel
-                Instance.new("UICorner", altBtn).CornerRadius = UDim.new(0, 9)
-
-                local goBtn = Instance.new("TextButton")
-                goBtn.Size = UDim2.new(0.7, 0, 0, 44)
-                goBtn.AnchorPoint = Vector2.new(0.5, 1)
-                goBtn.Position = UDim2.new(0.5, 0, 1, -16)
-                goBtn.BackgroundColor3 = Color3.fromRGB(45, 90, 200)
-                goBtn.BorderSizePixel = 0
-                goBtn.AutoButtonColor = false
-                goBtn.Font = Enum.Font.Arcade
-                goBtn.TextSize = 18
-                goBtn.TextColor3 = Color3.new(1, 1, 1)
-                goBtn.ZIndex = Z + 11
-                goBtn.Parent = panel
-                Instance.new("UICorner", goBtn).CornerRadius = UDim.new(0, 10)
-
-                local function showPanel(mode)
-                    panel.Visible = true
-                    local menu = (mode == "menu")
-                    for _, s in ipairs(swatches) do s.Visible = menu end
-                    altBtn.Visible = false
-                    if mode == "menu" then
-                        pTitle.Text = "🚓 مطاردة الشرطة"
-                        pMsg.Text = "ماب مدينة كبير! اهرب من الشرطة لين ينتهي الوقت، واستخدم المباني والنيترو.\n◀ ▶ أو A / D للتوجيه • Space أو 🔥 للنيترو\nShift أو 🌀 للتفحيط عند اللفّات (التفحيط يعبّي النيترو)"
-                        goBtn.Text = "ابدأ المستوى 1"
-                        if policeBest > 1 then
-                            altBtn.Visible = true
-                            altBtn.Text = "كمّل من المستوى " .. policeBest
-                        end
-                    elseif mode == "won" then
-                        pTitle.Text = "✅ تهربت من الشرطة!"
-                        pMsg.Text = "خلصت المستوى " .. level .. "\nالمستوى الجاي أصعب شوي: شرطة أكثر وأسرع وأذكى."
-                        goBtn.Text = "المستوى " .. (level + 1)
-                    else
-                        pTitle.Text = "🚨 انمسكت!"
-                        pMsg.Text = "وصلت للمستوى " .. level .. "\nأعلى مستوى وصلت له: " .. policeBest
-                        goBtn.Text = "حاول مرة ثانية (مستوى " .. level .. ")"
-                        if level > 1 then
-                            altBtn.Visible = true
-                            altBtn.Text = "ابدأ من المستوى 1"
-                        end
-                    end
-                end
-
-                -- 🚓 سيارات الشرطة
-                local COP_RED, COP_BLUE = Color3.fromRGB(255, 30, 30), Color3.fromRGB(40, 90, 255)
-                local function pickSpot(minD, maxD)
-                    local cands = {}
-                    for i = 0, BLOCKS do
-                        for j = 0, BLOCKS do
-                            local x, z = roadC(i), roadC(j)
-                            local d = math.sqrt((x - player.x) ^ 2 + (z - player.z) ^ 2)
-                            if d >= minD and d <= maxD then cands[#cands + 1] = {x, z} end
-                        end
-                    end
-                    if #cands == 0 then cands[1] = {roadC(math.random(0, BLOCKS)), roadC(math.random(0, BLOCKS))} end
-                    local p = cands[math.random(1, #cands)]
-                    return p[1], p[2]
-                end
-                local function placeCop(c, minD, maxD)
-                    for _ = 1, 10 do
-                        c.x, c.z = pickSpot(minD, maxD)
-                        local free = true
-                        for _, o in ipairs(police) do
-                            if o ~= c and (o.x - c.x) ^ 2 + (o.z - c.z) ^ 2 < 60 * 60 then free = false; break end
-                        end
-                        if free then break end
-                    end
-                    -- يبدأ متجه مع الشارع (أقرب اتجاه رئيسي نحو اللاعب) مو بشكل قطري
-                    local ex, ez = player.x - c.x, player.z - c.z
-                    if math.abs(ex) > math.abs(ez) then
-                        c.a = (ex > 0) and -math.pi / 2 or math.pi / 2
-                    else
-                        c.a = (ez > 0) and math.pi or 0
-                    end
-                    c.v, c.stuckT, c.revUntil = 0, 0, 0
-                    c.wi, c.w2i, c.ma, c.dx, c.dz, c.ndx, c.ndz = nil, nil, nil, 0, 0, 0, 0
-                    c.los, c.losT = false, 0
-                end
-                local function spawnCop(minD, maxD)
-                    local c = {v = 0, a = 0, x = 0, z = 0, stuckT = 0, revUntil = 0,
-                        flank = 0, avoidSign = (math.random() < 0.5) and -1 or 1,
-                        lane = (math.random() - 0.5) * 6, losT = 0, los = false, dx = 0, dz = 0, ndx = 0, ndz = 0,
-                        nextBoost = 3 + math.random() * 4, boostUntil = 0,
-                        speedVar = 0.94 + math.random() * 0.12}
-                    if cfg and cfg.flank and (#police % 2 == 1) then c.flank = (math.random() < 0.5) and -1 or 1 end
-                    c.m = buildCaprice(Color3.fromRGB(235, 235, 242), true)
-                    c.m.Parent = scene
-                    c.lights = {}
-                    for _, obj in ipairs(c.m:GetDescendants()) do
-                        if obj:IsA("BasePart") and obj.Material == Enum.Material.Neon and math.abs(obj.Size.Y - 0.14) < 0.01 then
-                            c.lights[#c.lights + 1] = obj
-                        end
-                    end
-                    c.dot = mkDot(Color3.fromRGB(255, 70, 70), 6)
-                    placeCop(c, minD, maxD)
-                    police[#police + 1] = c
-                    return c
-                end
-                local function clearPolice()
-                    for _, c in ipairs(police) do
-                        if c.m then c.m:Destroy() end
-                        if c.dot then c.dot:Destroy() end
-                    end
-                    police = {}
-                end
-
-                local function stepDrive(c, dt, steer, wantMax, nitroOn, turnMul, drift)
-                    local sp = c.v
-                    if not c.ma then c.ma = c.a end
-                    local om = 1.8 * turnMul * math.min(1, sp / 16) * (1 - math.min(0.4, math.abs(sp) / 260))
-                    c.a = c.a + steer * om * dt
-                    if sp < wantMax then
-                        c.v = math.min(wantMax, sp + (nitroOn and 62 or 30) * dt)
-                    else
-                        c.v = math.max(wantMax, sp - 28 * dt)
-                    end
-                    -- اتجاه الحركة يلحق اتجاه السيارة (في التفحيط يتأخر كثير فتنزلق)
-                    c.ma = c.ma + wrapA(c.a - c.ma) * math.min(1, dt * (drift and 3.2 or 12))
-                    local slip = wrapA(c.a - c.ma)
-                    if slip > 0.8 then c.a = c.ma + 0.8 elseif slip < -0.8 then c.a = c.ma - 0.8 end
-                    c.x = c.x - math.sin(c.ma) * c.v * dt
-                    c.z = c.z - math.cos(c.ma) * c.v * dt
-                end
-
-                local function nearIdx(v)
-                    return math.clamp(math.floor((v + HALF - ROAD / 2) / PERIOD + 0.5), 0, BLOCKS)
-                end
-                local function losClear(x1, z1, x2, z2, margin)
-                    local dx, dz = x2 - x1, z2 - z1
-                    local n = math.max(1, math.floor(math.sqrt(dx * dx + dz * dz) / 5))
-                    for k = 1, n do
-                        local t = k / n
-                        if blockedAt(x1 + dx * t, z1 + dz * t, margin) then return false end
-                    end
-                    return true
-                end
-                -- 🧭 الخطوة الجاية على شبكة الشوارع باتجاه التقاطع الهدف
-                local function routeStep(c, ti, tj)
-                    local i1, j1 = c.wi, c.wj
-                    local pdx, pdz = c.dx or 0, c.dz or 0
-                    local curDist = math.abs(ti - i1) + math.abs(tj - j1)
-                    local best, bestScore
-                    for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
-                        local ni, nj = i1 + d[1], j1 + d[2]
-                        local isReverse = (pdx ~= 0 or pdz ~= 0) and d[1] == -pdx and d[2] == -pdz
-                        if ni >= 0 and ni <= BLOCKS and nj >= 0 and nj <= BLOCKS and not isReverse then
-                            local nd = math.abs(ti - ni) + math.abs(tj - nj)
-                            local score = nd + math.random() * 0.9
-                            if d[1] == pdx and d[2] == pdz then
-                                -- يكمل على نفس الشارع فقط إذا يقرّبه من الهدف (بدون دورانات 180°)
-                                if nd < curDist then score = score - 0.35 else score = score + 0.5 end
-                            end
-                            if not bestScore or score < bestScore then bestScore, best = score, d end
-                        end
-                    end
-                    if not best then best = {-pdx, -pdz} end
-                    return i1 + best[1], j1 + best[2], best[1], best[2]
-                end
-
-                -- يحدد أول نقطة في المسار بناءً على الشارع اللي واقف عليه واتجاهه (عشان ما يقطع بين المباني)
-                local function initPath(c, ti, tj)
-                    local ri, rj = nearIdx(c.x), nearIdx(c.z)
-                    local onV = math.abs(c.x - roadC(ri)) < ROAD / 2 - 1
-                    local onH = math.abs(c.z - roadC(rj)) < ROAD / 2 - 1
-                    local hx, hz = -math.sin(c.a), -math.cos(c.a)
-                    c.wi, c.wj, c.dx, c.dz = ri, rj, 0, 0
-                    if onV and not onH then
-                        local dir = (hz >= 0) and 1 or -1
-                        local jj
-                        if dir > 0 then
-                            jj = math.ceil((c.z + 2 + HALF - ROAD / 2) / PERIOD)
-                        else
-                            jj = math.floor((c.z - 2 + HALF - ROAD / 2) / PERIOD)
-                        end
-                        c.wj = math.clamp(jj, 0, BLOCKS)
-                        c.dx, c.dz = 0, dir
-                    elseif onH and not onV then
-                        local dir = (hx >= 0) and 1 or -1
-                        local ii
-                        if dir > 0 then
-                            ii = math.ceil((c.x + 2 + HALF - ROAD / 2) / PERIOD)
-                        else
-                            ii = math.floor((c.x - 2 + HALF - ROAD / 2) / PERIOD)
-                        end
-                        c.wi = math.clamp(ii, 0, BLOCKS)
-                        c.dx, c.dz = dir, 0
-                    end
-                    c.w2i, c.w2j, c.ndx, c.ndz = routeStep(c, ti, tj)
-                end
-
-                local function copDrive(c, dt, now)
-                    local dxp, dzp = player.x - c.x, player.z - c.z
-                    local distP = math.sqrt(dxp * dxp + dzp * dzp)
-                    -- توقع حركة اللاعب (يزيد بالمستويات)
-                    local pa = player.ma or player.a
-                    local px, pz = player.x, player.z
-                    if cfg.pred > 0 and distP > 25 then
-                        local lead = cfg.pred * math.min(1, distP / 80)
-                        px = px - math.sin(pa) * player.v * lead
-                        pz = pz - math.cos(pa) * player.v * lead
-                    end
-                    if c.flank ~= 0 and distP > 45 then
-                        -- المحاصِر يستهدف التقاطع اللي قدامك عشان يقطع عليك
-                        px = px - math.sin(pa) * player.v * 0.9
-                        pz = pz - math.cos(pa) * player.v * 0.9
-                    end
-                    -- خط الرؤية (كل 0.15 ثانية)
-                    c.losT = c.losT - dt
-                    if c.losT <= 0 then
-                        c.losT = 0.15
-                        c.los = (distP < 75) and losClear(c.x, c.z, player.x, player.z, 3.0)
-                    end
-
-                    local tx, tz
-                    local d1 = 1e9
-                    local turning = false
-                    if c.los then
-                        -- شايفك: يلاحقك مباشرة
-                        tx, tz = px, pz
-                        if distP < 25 then tx, tz = player.x, player.z end
-                        c.wi, c.w2i = nil, nil
-                    else
-                        -- ما يشوفك: يمشي على الشوارع باتجاهك
-                        local ti, tj = nearIdx(px), nearIdx(pz)
-                        if not c.wi then initPath(c, ti, tj) end
-                        local w1x, w1z = roadC(c.wi), roadC(c.wj)
-                        d1 = math.sqrt((w1x - c.x) ^ 2 + (w1z - c.z) ^ 2)
-                        if d1 < 7 then
-                            c.wi, c.wj, c.dx, c.dz = c.w2i, c.w2j, c.ndx, c.ndz
-                            c.w2i, c.w2j, c.ndx, c.ndz = routeStep(c, ti, tj)
-                            w1x, w1z = roadC(c.wi), roadC(c.wj)
-                            d1 = math.sqrt((w1x - c.x) ^ 2 + (w1z - c.z) ^ 2)
-                        end
-                        turning = (c.dx ~= c.ndx or c.dz ~= c.ndz) and (c.dx ~= 0 or c.dz ~= 0)
-                        local Lc = math.clamp(c.v * 0.35 + 10, 14, 30)
-                        if d1 < Lc then
-                            -- نقطة قدّام بعد المنعطف عشان يلف بنعومة بدون ما يلمس الزاوية
-                            local rem = Lc - d1
-                            tx = w1x + c.ndx * rem - c.ndz * c.lane
-                            tz = w1z + c.ndz * rem + c.ndx * c.lane
-                        else
-                            tx = w1x - c.dz * c.lane
-                            tz = w1z + c.dx * c.lane
-                        end
-                    end
-
-                    local want = math.atan2(-(tx - c.x), -(tz - c.z))
-                    local d = wrapA(want - c.a)
-                    -- حماية إضافية: تفادي المباني القريبة
-                    local L = math.clamp(c.v * 0.4 + 8, 10, 28)
-                    local function probe(ang, dist)
-                        return blockedAt(c.x - math.sin(ang) * dist, c.z - math.cos(ang) * dist, 2.0)
-                    end
-                    local steerAng = d
-                    if probe(c.a, L) or probe(c.a, L * 0.5) then
-                        local lb, rb = probe(c.a + 0.6, L), probe(c.a - 0.6, L)
-                        if (not lb) and rb then steerAng = 1.2
-                        elseif lb and (not rb) then steerAng = -1.2
-                        elseif (not lb) and (not rb) then steerAng = (d >= 0) and 1.2 or -1.2
-                        else steerAng = c.avoidSign * 1.2 end
-                    end
-                    local steer = math.clamp(steerAng * 1.7, -1, 1)
-                    local target = cfg.speed * c.speedVar * (1 - math.min(0.5, math.abs(d) * 0.7))
-                    if distP > 170 then target = target * 1.25 end
-                    local boosting = false
-                    if cfg.boost then
-                        if now >= c.nextBoost then
-                            c.boostUntil = now + 1.4
-                            c.nextBoost = now + 6 + math.random() * 5
-                        end
-                        boosting = (now < c.boostUntil) and math.abs(d) < 0.25
-                        if boosting then target = target + 16 end
-                    end
-                    -- يخفف قبل المنعطفات الحادة (حتى لو كان يستخدم بوست)
-                    if turning and d1 < math.abs(c.v) * 0.9 + 10 then
-                        target = math.min(target, cfg.corner)
-                        boosting = false
-                    end
-                    -- إذا علق: يرجع للخلف شوي ثم يعيد حساب طريقه
-                    if math.abs(c.v) < 6 then c.stuckT = c.stuckT + dt else c.stuckT = 0 end
-                    if c.stuckT > 0.6 then
-                        c.revUntil = now + 0.8
-                        c.stuckT = 0
-                        c.wi, c.w2i = nil, nil
-                    end
-                    if now < c.revUntil then
-                        target = -16
-                        steer = -steer
-                    end
-                    stepDrive(c, dt, steer, target, boosting, cfg.turn, false)
-                end
-
-                local function pushApart(a, b, minD, wa, wb)
-                    local dx, dz = b.x - a.x, b.z - a.z
-                    local dd = math.sqrt(dx * dx + dz * dz)
-                    if dd < minD and dd > 0.001 then
-                        local push = minD - dd
-                        local ux, uz = dx / dd, dz / dd
-                        a.x, a.z = a.x - ux * push * wa, a.z - uz * push * wa
-                        b.x, b.z = b.x + ux * push * wb, b.z + uz * push * wb
-                        return true
-                    end
-                    return false
-                end
-
-                local function startLevel(L)
-                    level = L
-                    if level > policeBest then policeBest = level end
-                    cfg = levelCfg(level)
-                    clearPolice()
-                    player.x, player.z, player.a, player.ma, player.v, player.steer = roadC(6), roadC(6), 0, 0, 0, 0
-                    timeLeft, bust, nitro, shake = cfg.time, 0, 100, 0
-                    spawnT = cfg.reinf
-                    for _ = 1, cfg.n0 do spawnCop(130, 260) end
-                    camYaw = player.a
-                    panel.Visible = false
-                    levelLbl.Text = "المستوى " .. level
-                    state = "count"
-                    countStart = os.clock()
-                    cdLbl.Text = "3"
-                end
-
-                local function finish(newState)
-                    state = newState
-                    cdLbl.Text = ""
-                    pcall(function() if _G.SkyGameAudio then _G.SkyGameAudio.SetIntensity(0) end end)
-                    task.delay(0.9, function()
-                        if running and state == newState then showPanel(newState) end
-                    end)
-                end
-
-                goBtn.Activated:Connect(function()
-                    if state == "menu" then
-                        startLevel(1)
-                    elseif state == "won" then
-                        startLevel(level + 1)
-                    elseif state == "lost" then
-                        startLevel(level)
-                    end
-                end)
-                altBtn.Activated:Connect(function()
-                    if state == "menu" then
-                        startLevel(policeBest)
-                    elseif state == "lost" then
-                        startLevel(1)
-                    end
-                end)
-                showPanel("menu")
-
-                -- 🔁 اللعبة كل فريم
-                local blinkPhase = -1
-                local function step(dt)
-                    dt = math.min(dt, 0.05)
-                    local now = os.clock()
-                    drifting = false
-                    local camPos, camLook
-
-                    if state == "play" then
-                        local nOn = hold.n and nitro > 0
-                        nitro = nOn and math.max(0, nitro - 28 * dt) or math.min(100, nitro + 9 * dt)
-                        local dir = (hold.l and 1 or 0) - (hold.r and 1 or 0)
-                        player.steer = player.steer + (dir - player.steer) * math.min(1, dt * 8)
-                        local wantDrift = hold.d and player.v > 22
-                        local cap = nOn and 98 or 66
-                        if wantDrift then
-                            cap = cap * 0.92
-                        elseif math.abs(player.steer) > 0.45 and not nOn then
-                            cap = 52 -- يخفف تلقائياً عند اللفّات الحادة (التفحيط يخليك تلف بسرعة أعلى)
-                        end
-                        stepDrive(player, dt, player.steer, cap, nOn, wantDrift and 2.2 or 1.5, wantDrift)
-                        local slipNow = math.abs(wrapA(player.a - (player.ma or player.a)))
-                        drifting = (wantDrift and slipNow > 0.18) and true or false
-                        if drifting then nitro = math.min(100, nitro + 16 * dt) end
-                        for _, c in ipairs(police) do copDrive(c, dt, now) end
-
-                        -- تصادم السيارات
-                        local contacts = 0
-                        for i = 1, #police do
-                            local c = police[i]
-                            if pushApart(player, c, 3.2, 0.3, 0.7) then
-                                player.v = player.v * (1 - 0.6 * dt)
-                                shake = math.max(shake, 0.5)
-                            end
-                            local ddx, ddz = c.x - player.x, c.z - player.z
-                            if ddx * ddx + ddz * ddz < 4.6 * 4.6 then contacts = contacts + 1 end
-                            for j = i + 1, #police do pushApart(c, police[j], 3.2, 0.5, 0.5) end
-                        end
-                        local impact = hitBuildings(player, 1.6, dt)
-                        if impact > 0.5 and player.v > 18 then shake = math.max(shake, impact * 0.8) end
-                        for _, c in ipairs(police) do hitBuildings(c, 1.6, dt) end
-
-                        -- مؤشر القبض
-                        if contacts > 0 then
-                            bust = bust + math.min(2, contacts) * dt / cfg.bust
-                        else
-                            bust = math.max(0, bust - 0.45 * dt)
-                        end
-
-                        -- تعزيزات الشرطة وإعادة تموضع البعيدين
-                        spawnT = spawnT - dt
-                        if spawnT <= 0 then
-                            spawnT = cfg.reinf
-                            if #police < cfg.nMax then spawnCop(150, 260) end
-                        end
-                        for _, c in ipairs(police) do
-                            local ddx, ddz = c.x - player.x, c.z - player.z
-                            if ddx * ddx + ddz * ddz > 300 * 300 then placeCop(c, 150, 240) end
-                        end
-
-                        timeLeft = timeLeft - dt
-                        if bust >= 1 then
-                            finish("lost")
-                        elseif timeLeft <= 0 then
-                            timeLeft = 0
-                            finish("won")
-                        end
-                        pcall(function()
-                            if _G.SkyGameAudio then _G.SkyGameAudio.SetIntensity(math.floor(player.v / 12) + level) end
-                        end)
-                    elseif state == "count" then
-                        local left = 3 - (now - countStart)
-                        if left <= 0 then
-                            state = "play"
-                            cdLbl.Text = "🏁 انطلق!"
-                            task.delay(1, function()
-                                if running and _G.SkySrcText(cdLbl) == "🏁 انطلق!" then cdLbl.Text = "" end
-                            end)
-                            pcall(function() if _G.SkyGameAudio then _G.SkyGameAudio.Begin("race", "action") end end)
-                        else
-                            cdLbl.Text = tostring(math.ceil(left))
-                        end
-                    elseif state == "won" or state == "lost" then
-                        player.v = math.max(0, player.v - 30 * dt)
-                        player.x = player.x - math.sin(player.a) * player.v * dt
-                        player.z = player.z - math.cos(player.a) * player.v * dt
-                        for _, c in ipairs(police) do
-                            c.v = math.max(0, c.v - 30 * dt)
-                            c.x = c.x - math.sin(c.a) * c.v * dt
-                            c.z = c.z - math.cos(c.a) * c.v * dt
-                        end
-                        hitBuildings(player, 1.6, dt)
-                    end
-
-                    -- 🎥 الكاميرا
-                    if state == "menu" then
-                        orbit = orbit + dt * 0.12
-                        camPos = Vector3.new(math.cos(orbit) * 300, 150, math.sin(orbit) * 300)
-                        camLook = Vector3.new(0, 0, 0)
-                        cam3d.FieldOfView = 62
-                    else
-                        camYaw = camYaw + wrapA(player.a - camYaw) * math.min(1, dt * 5)
-                        local fx, fz = -math.sin(camYaw), -math.cos(camYaw)
-                        local sh = 0
-                        if shake > 0 then
-                            sh = (math.random() - 0.5) * shake * 1.2
-                            shake = math.max(0, shake - dt * 2)
-                        end
-                        camPos = Vector3.new(player.x - fx * 10 + sh, 4.8, player.z - fz * 10 + sh)
-                        camLook = Vector3.new(player.x + fx * 14, 1.2, player.z + fz * 14)
-                        cam3d.FieldOfView = 70 + math.clamp((player.v - 30) * 0.4, 0, 26)
-                    end
-                    cam3d.CFrame = CFrame.lookAt(camPos, camLook)
-
-                    -- 🚗 تحديث المجسمات
-                    playerCar:PivotTo(CFrame.new(player.x, 0.65, player.z) * CFrame.Angles(0, player.a, -player.steer * player.v * 0.0005))
-                    local ph = math.floor(now * 5) % 2
-                    for _, c in ipairs(police) do
-                        c.m:PivotTo(CFrame.new(c.x, 0.65, c.z) * CFrame.Angles(0, c.a, 0))
-                        if ph ~= blinkPhase and #c.lights >= 2 then
-                            c.lights[1].Color = (ph == 0) and COP_RED or COP_BLUE
-                            c.lights[2].Color = (ph == 0) and COP_BLUE or COP_RED
-                        end
-                        local mx, mz = mmPos(c.x, c.z)
-                        c.dot.Position = UDim2.new(0, mx - 3, 0, mz - 3)
-                    end
-                    blinkPhase = ph
-                    local mx, mz = mmPos(player.x, player.z)
-                    meDot.Position = UDim2.new(0, mx - 4, 0, mz - 4)
-
-                    -- 📊 الواجهة
-                    local boostingNow = (state == "play") and hold.n and nitro > 0
-                    boostTag.Visible = boostingNow
-                    if boostEmitter then boostEmitter.Enabled = boostingNow end
-                    if smokeEmitter then smokeEmitter.Enabled = drifting end
-                    driftTag.Visible = drifting
-                    spLbl.Text = math.floor(player.v * 2.2) .. " كم/س"
-                    spLbl.TextColor3 = boostingNow and Color3.fromRGB(90, 220, 255) or Color3.new(1, 1, 1)
-                    nFill.Size = UDim2.new(nitro / 100, 0, 1, 0)
-                    bustFill.Size = UDim2.new(math.clamp(bust, 0, 1), 0, 1, 0)
-                    if state == "menu" then
-                        timeLbl.Text = ""
-                        policeLbl.Text = ""
-                    else
-                        timeLbl.Text = "⏱ " .. math.ceil(timeLeft)
-                        timeLbl.TextColor3 = (timeLeft <= 8) and Color3.fromRGB(255, 110, 110) or Color3.new(1, 1, 1)
-                        policeLbl.Text = "🚓 الشرطة: " .. #police
-                    end
-                end
-
-                local errored = false
-                connections[#connections + 1] = RunService.RenderStepped:Connect(function(dt)
-                    if not running then return end
-                    local ok, err = pcall(step, dt)
-                    if not ok and not errored then
-                        errored = true
-                        warn("[Sky] Police step: " .. tostring(err))
-                    end
-                end)
-            end)
-
-            if not okRun then
-                warn("[Sky] Police error: " .. tostring(errRun))
-                local msg = Instance.new("TextLabel")
-                msg.BackgroundTransparency = 1
-                msg.Size = UDim2.new(1, 0, 0, 40)
-                msg.Position = UDim2.new(0, 0, 0.5, -20)
-                msg.Font = Enum.Font.Arcade
-                msg.TextSize = 18
-                msg.TextColor3 = Color3.fromRGB(255, 120, 120)
-                msg.Text = "⚠️ تعذر تشغيل اللعبة، اضغط خروج"
-                msg.ZIndex = Z + 5
-                msg.Parent = overlay
-            end
-        end
-
-        SkyLoader.Set(51, "تحميل الألعاب...");
-        policeBtn.Activated:Connect(launchPolice)
-
-        raceBtn.Activated:Connect(function() launchRace("players") end)
-        petsBtn.Activated:Connect(function() launchRace("pets") end)
-
-        startBtn.Activated:Connect(launch)
-    end)()
-
-    -- 🐍 ثعبان 3D: لوبي + متجر أشكال + شنطة. كُل التفاح، اجمع عملات، واشتر أشكال جديدة للدودة.
-    ;(function()
-        local RunService = game:GetService("RunService")
-        local UserInputService = game:GetService("UserInputService")
-        local HttpService = game:GetService("HttpService")
-        local Players = game:GetService("Players")
-        local THEME = UI.TabColors[11] or Color3.fromRGB(170, 0, 255)
-        local Z = 9000 -- فوق المنيو، وتحت صورة الخسارة (10000)
-
-        local N, CELL = 17, 3
-        local HALFN = (N - 1) / 2
-        local FOODS_PER_LEVEL = 5
-        local BALL = Enum.PartType.Ball
-        local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
-
-        -- 🎨 أشكال الدودة (المتجر)
-        local RARITY_NAMES = {"شائع", "نادر", "ملحمي", "أسطوري"}
-        local RARITY_COLORS = {rgb(170, 175, 190), rgb(90, 170, 255), rgb(190, 110, 255), rgb(255, 200, 70)}
-        local function antennaAcc(col, tip)
-            return {
-                {size = Vector3.new(0.18, 1.3, 0.18), off = {-0.6, 2.0, 0.2}, color = col},
-                {size = Vector3.new(0.18, 1.3, 0.18), off = {0.6, 2.0, 0.2}, color = col},
-                {size = Vector3.new(0.5, 0.5, 0.5), off = {-0.6, 2.7, 0.2}, color = tip, shape = BALL, mat = Enum.Material.Neon, bob = true},
-                {size = Vector3.new(0.5, 0.5, 0.5), off = {0.6, 2.7, 0.2}, color = tip, shape = BALL, mat = Enum.Material.Neon, bob = true},
-            }
-        end
-        local function hornsAcc(col)
-            return {
-                {size = Vector3.new(0.5, 1.2, 0.5), off = {-0.85, 1.9, 0}, color = col},
-                {size = Vector3.new(0.5, 1.2, 0.5), off = {0.85, 1.9, 0}, color = col},
-            }
-        end
-        local function crownAcc()
-            local gold = rgb(255, 215, 70)
-            local list = {{size = Vector3.new(1.9, 0.45, 1.9), off = {0, 1.65, 0}, color = gold, mat = Enum.Material.Neon}}
-            for k = 0, 4 do
-                local a = k / 5 * math.pi * 2
-                list[#list + 1] = {size = Vector3.new(0.38, 0.7, 0.38), off = {math.cos(a) * 0.78, 2.1, math.sin(a) * 0.78}, color = gold, mat = Enum.Material.Neon}
-            end
-            return list
-        end
-        local SKINS = {
-            {id = "classic", name = "الكلاسيكي", rarity = 1, price = 0, shape = "ball", head = rgb(110, 255, 130), tail = rgb(20, 120, 60)},
-            {id = "ocean", name = "المحيط", rarity = 1, price = 50, shape = "ball", head = rgb(100, 210, 255), tail = rgb(30, 70, 170)},
-            {id = "bee", name = "النحلة", rarity = 2, price = 110, shape = "ball", stripe = {rgb(255, 210, 50), rgb(35, 35, 40)},
-                head = rgb(255, 210, 50), tail = rgb(35, 35, 40), acc = antennaAcc(rgb(40, 40, 45), rgb(255, 210, 50))},
             {id = "robot", name = "الروبوت", rarity = 2, price = 170, shape = "block", mat = Enum.Material.Metal, stripe = {rgb(160, 175, 195), rgb(70, 200, 255)},
                 head = rgb(160, 175, 195), tail = rgb(70, 200, 255), acc = antennaAcc(rgb(120, 130, 150), rgb(70, 230, 255)), trail = rgb(70, 220, 255)},
             {id = "lava", name = "الحمم", rarity = 3, price = 240, shape = "ball", mat = Enum.Material.Neon, head = rgb(255, 205, 70), tail = rgb(220, 40, 20),
@@ -18205,7 +17531,7 @@ end)
                     SkyAI.tabBtn.TextColor3 = on and Color3.fromRGB(120, 255, 190) or Color3.fromRGB(145, 145, 155)
                 end
                 if SkyAI.updateBottomBtn then task.defer(SkyAI.updateBottomBtn) end
-                if SkyAI.ensureFileBtn then SkyAI.ensureFileBtn(on) end
+                if SkyAI.ensureFileBtn then SkyAI.ensureFileBtn(on) end if SkyAI.ensureVoiceBtn then SkyAI.ensureVoiceBtn(on) end
             end
 
             -- يعرض رسالة داخل سجل Sky AI (نفس شكل فقاعات الدردشة)
@@ -20382,14 +19708,10 @@ end)
         ChatFloatStroke.Thickness = 1.5
         AddMovingBorderGlow(ChatFloatStroke, 1.5)
 
-        -- زر المطوّر بجانب زر الفقاعات، ولا يظهر إلا للمالك.
+        -- 🗑️ تم حذف زر المطوّر (S) من شريط الدردشة عشان ما يغطي على أزرار الصوت.
         if developerButton then
-            developerButton.Parent = ChatInputBar
-            developerButton.Size = UDim2.new(0, 44, 0, 44)
-            developerButton.Position = UDim2.new(0.55, -120, 0.5, -22)
-            developerButton.Text = "S"
-            developerButton.TextSize = 18
-            developerButton.ZIndex = 18
+            pcall(function() developerButton:Destroy() end)
+            developerButton = nil
         end
 
         -- 💬 نسخة خارجية مطابقة تمامًا لمربع الكتابة الأصلي الموجود داخل قائمة الدردشة
@@ -22796,6 +22118,993 @@ end))
         SkyAI.IMG_TIMEOUT = 80
         SkyAI.imgN = 0
 
+        -- ═══════════ 🔊 الصوت: رد صوتي + محادثة صوتية بواجهة مستقلة ═══════════
+        -- الصوت يتولّد بـ Pollinations (TTS) ويتقطّع جُمل: أول جملة تشتغل بسرعة وباقي الجُمل تتجهّز وهي تتكلم.
+        SkyAI.VOICE_FOLDER = "SkyConfig/SkyVoice"
+        -- أصوات متعددة: ذكورية وأنثوية ومحايدة
+        SkyAI.VOICES = {
+            {id = "nova",    label = "بنت ناعم",    gender = "أنثى"},
+            {id = "shimmer", label = "بنت واضح",    gender = "أنثى"},
+            {id = "echo",    label = "ولد عميق",    gender = "ذكر"},
+            {id = "onyx",    label = "ولد قوي",     gender = "ذكر"},
+            {id = "fable",   label = "ولد هادئ",    gender = "ذكر"},
+            {id = "alloy",   label = "محايد",       gender = "محايد"},
+        }
+        SkyAI.VOICE_NAME = "nova"
+        SkyAI.voiceOn = false
+        -- شخصية Sky AI والاسم الذي ينادي به المستخدم
+        SkyAI.PERSONA_GENDER = "male"
+        SkyAI.CALL_NAME = "" -- لا تفرض اسماً افتراضياً على المستخدم
+        SkyAI.USER_PROFILE = {likes = "", dislikes = "", style = "", about = ""}
+        SkyAI.saveUserProfile = function()
+            pcall(function()
+                if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("SkyConfig") then makefolder("SkyConfig") end
+                if type(writefile) == "function" then
+                    writefile("SkyConfig/SkyUserProfile.json", game:GetService("HttpService"):JSONEncode({
+                        name = SkyAI.CALL_NAME, gender = SkyAI.PERSONA_GENDER,
+                        likes = SkyAI.USER_PROFILE.likes or "", dislikes = SkyAI.USER_PROFILE.dislikes or "",
+                        style = SkyAI.USER_PROFILE.style or "", about = SkyAI.USER_PROFILE.about or ""
+                    }))
+                end
+            end)
+        end
+        pcall(function()
+            if type(isfile) == "function" and isfile("SkyConfig/AIPersona.txt") then
+                local v = readfile("SkyConfig/AIPersona.txt")
+                if v == "male" or v == "female" then SkyAI.PERSONA_GENDER = v end
+            end
+            if type(isfile) == "function" and isfile("SkyConfig/CallName.txt") then
+                local v = tostring(readfile("SkyConfig/CallName.txt") or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                if v ~= "" and v ~= "عبودي" then SkyAI.CALL_NAME = v:sub(1, 32) end
+            end
+            if type(isfile) == "function" and isfile("SkyConfig/SkyUserProfile.json") then
+                local saved = game:GetService("HttpService"):JSONDecode(readfile("SkyConfig/SkyUserProfile.json"))
+                if type(saved) == "table" then
+                    if type(saved.name) == "string" and saved.name ~= "" and saved.name ~= "عبودي" then SkyAI.CALL_NAME = saved.name:sub(1, 32) end
+                    if saved.gender == "male" or saved.gender == "female" then SkyAI.PERSONA_GENDER = saved.gender end
+                    for _, key in ipairs({"likes", "dislikes", "style", "about"}) do
+                        if type(saved[key]) == "string" then SkyAI.USER_PROFILE[key] = saved[key]:sub(1, 500) end
+                    end
+                end
+            end
+        end)
+        SkyAI.setPersonaGender = function(gender)
+            if gender ~= "male" and gender ~= "female" then return end
+            SkyAI.PERSONA_GENDER = gender
+            pcall(function()
+                if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("SkyConfig") then makefolder("SkyConfig") end
+                if type(writefile) == "function" then writefile("SkyConfig/AIPersona.txt", gender) end
+            end)
+            if SkyAI.saveUserProfile then SkyAI.saveUserProfile() end
+            if SkyAI.refreshPersonaSettings then SkyAI.refreshPersonaSettings() end
+        end
+        SkyAI.setCallName = function(name)
+            name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 32)
+            name = name:gsub("[\\r\\n]", "")
+            SkyAI.CALL_NAME = name
+            -- الاسم الفارغ يعني أن المستخدم لم يختر اسماً بعد
+            pcall(function()
+                if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("SkyConfig") then makefolder("SkyConfig") end
+                if type(writefile) == "function" then writefile("SkyConfig/CallName.txt", SkyAI.CALL_NAME) end
+            end)
+            if SkyAI.saveUserProfile then SkyAI.saveUserProfile() end
+        end
+        SkyAI.voiceN = 0
+        SkyAI.voiceToken = 0
+        pcall(function()
+            if type(isfile) == "function" and isfile("SkyConfig/Voice.txt") then
+                local saved = readfile("SkyConfig/Voice.txt")
+                for _, v in ipairs(SkyAI.VOICES) do
+                    if saved == v.id then SkyAI.VOICE_NAME = saved break end
+                end
+            end
+        end)
+        SkyAI.setVoice = function(id)
+            for _, v in ipairs(SkyAI.VOICES) do
+                if v.id == id then
+                    SkyAI.VOICE_NAME = id
+                    SkyAI.stopVoice()
+                    pcall(function()
+                        if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("SkyConfig") then makefolder("SkyConfig") end
+                        if type(writefile) == "function" then writefile("SkyConfig/Voice.txt", id) end
+                    end)
+                    if SkyAI.refreshVoiceSettings then SkyAI.refreshVoiceSettings() end
+                    return true
+                end
+            end
+            return false
+        end
+
+        -- قص آمن ما يكسر الحروف العربية
+        SkyAI.safeCut = function(t, n)
+            if #t <= n then return t end
+            local cut = t:sub(1, n)
+            while #cut > 0 and not utf8.len(cut) do cut = cut:sub(1, #cut - 1) end
+            return cut
+        end
+
+        -- ينظّف النص قبل النطق: يشيل الكود والرموز والإيموجي
+        SkyAI.cleanForSpeech = function(t)
+            t = tostring(t or "")
+            t = t:gsub("```.-```", " ")
+            t = t:gsub("[\240-\247][\128-\191][\128-\191][\128-\191]", "")
+            t = t:gsub("\226[\152-\158][\128-\191]", "")
+            t = t:gsub("\239\184\143", "")
+            t = t:gsub("[%*#_`>~|]", "")
+            t = t:gsub("%s+", " ")
+            t = t:gsub("^%s+", "")
+            t = t:gsub("%s+$", "")
+            return SkyAI.safeCut(t, 420)
+        end
+
+        -- يوقف أي كلام شغّال ويلغي اللي قيد التجهيز
+        SkyAI.stopVoice = function()
+            SkyAI.voiceToken = SkyAI.voiceToken + 1
+            local snd = SkyAI.voiceSound
+            SkyAI.voiceSound = nil
+            if snd then pcall(function() snd:Stop() end); pcall(function() snd:Destroy() end) end
+        end
+
+        -- يجيب الصوت من الخدمة. يرجع: bytes, ext  أو  nil, سبب
+        SkyAI.fetchVoice = function(HS, text, maxTry)
+            if type(request) ~= "function" then return nil, "no-request" end
+            local tries = maxTry or 3
+            local url = "https://gen.pollinations.ai/audio/" .. HS:UrlEncode(text)
+                .. "?voice=" .. SkyAI.VOICE_NAME
+                .. ((SkyAI.API_KEY and SkyAI.API_KEY ~= "") and ("&key=" .. SkyAI.API_KEY) or "")
+            local lastErr = "unknown"
+            for attempt = 1, tries do
+                local ok, res = pcall(request, {Url = url, Method = "GET", Headers = SkyAI.imgHeaders(false)})
+                if ok and type(res) == "table" then
+                    local code = res.StatusCode or res.statusCode
+                    local body = res.Body or res.body
+                    if (code == nil or code == 200) and type(body) == "string" and #body > 500 then
+                        local ext
+                        if body:sub(1, 3) == "ID3" or body:byte(1) == 255 then ext = "mp3"
+                        elseif body:sub(1, 4) == "RIFF" then ext = "wav"
+                        elseif body:sub(1, 4) == "OggS" then ext = "ogg" end
+                        if ext then return body, ext end
+                        lastErr = "not-audio"
+                    else
+                        lastErr = tostring(code)
+                        if code == 401 or code == 402 or code == 403 then break end
+                    end
+                else
+                    lastErr = "err"
+                end
+                if attempt < tries then task.wait(1.2 * attempt) end
+            end
+            return nil, lastErr
+        end
+
+        -- يقطّع الكلام جُمل (أول جملة قصيرة عشان يبدأ بسرعة)
+        SkyAI.splitSpeech = function(t)
+            t = t:gsub("؟", "?")
+            t = t:gsub("۔", ".")
+            t = t:gsub("…", ".")
+            local pieces = {}
+            for piece in t:gmatch("[^%.%!%?\n]+[%.%!%?]*") do
+                piece = piece:gsub("^%s+", "")
+                piece = piece:gsub("%s+$", "")
+                if piece ~= "" then pieces[#pieces + 1] = piece end
+            end
+            local function hardSplit(p, lim)
+                local res = {}
+                while #p > lim do
+                    local cut = p:sub(1, lim)
+                    local sp = cut:match("^.*()%s")
+                    if sp and sp > lim * 0.4 then
+                        cut = p:sub(1, sp - 1)
+                        p = p:sub(sp + 1)
+                    else
+                        while #cut > 0 and not utf8.len(cut) do cut = cut:sub(1, #cut - 1) end
+                        p = p:sub(#cut + 1)
+                    end
+                    res[#res + 1] = cut
+                end
+                if p ~= "" then res[#res + 1] = p end
+                return res
+            end
+            local out, cur = {}, ""
+            for _, p in ipairs(pieces) do
+                for _, part in ipairs(hardSplit(p, 240)) do
+                    local lim = (#out == 0) and 48 or 240
+                    if cur == "" then
+                        cur = part
+                    elseif #cur + #part + 1 <= lim then
+                        cur = cur .. " " .. part
+                    else
+                        out[#out + 1] = cur
+                        cur = part
+                    end
+                end
+            end
+            if cur ~= "" then out[#out + 1] = cur end
+            return out
+        end
+
+        -- ينطق النص: يجهّز الجُمل ورا بعض وهو يشغّل اللي جاهز. onDone تنادى لما يخلص (أو يفشل)
+        SkyAI.playSpeech = function(text, onDone)
+            local clean = SkyAI.cleanForSpeech(text)
+            local chunks = (clean ~= "") and SkyAI.splitSpeech(clean) or {}
+            SkyAI.stopVoice()
+            local myV = SkyAI.voiceToken
+            local function alive() return SkyAI.voiceToken == myV end
+            local loader = getcustomasset or getsynasset
+            if #chunks == 0 or type(writefile) ~= "function" or type(loader) ~= "function" or type(request) ~= "function" then
+                if #chunks > 0 then pcall(warn, "[SkyAI] المنفّذ ما يدعم الصوت (writefile / getcustomasset / request)") end
+                if onDone then task.defer(onDone) end
+                return
+            end
+            pcall(function()
+                if type(makefolder) == "function" and type(isfolder) == "function" then
+                    if not isfolder("SkyConfig") then makefolder("SkyConfig") end
+                    if not isfolder(SkyAI.VOICE_FOLDER) then makefolder(SkyAI.VOICE_FOLDER) end
+                end
+            end)
+            local ready, paths = {}, {}
+            task.spawn(function()
+                local HS = game:GetService("HttpService")
+                for i, ch in ipairs(chunks) do
+                    if not alive() then return end
+                    local bytes, ext = SkyAI.fetchVoice(HS, ch, (i == 1) and 1 or 2)
+                    local asset = false
+                    if bytes and alive() then
+                        SkyAI.voiceN = SkyAI.voiceN + 1
+                        local path = SkyAI.VOICE_FOLDER .. "/v_" .. tostring(os.time()) .. "_" .. tostring(SkyAI.voiceN) .. "." .. ext
+                        if pcall(writefile, path, bytes) then
+                            local okA, a = pcall(loader, path)
+                            if okA and type(a) == "string" and a ~= "" then
+                                asset = a
+                                paths[i] = path
+                            end
+                        end
+                    elseif not bytes then
+                        pcall(warn, "[SkyAI] فشل توليد الصوت: " .. tostring(ext))
+                    end
+                    ready[i] = asset
+                end
+            end)
+            task.spawn(function()
+                for i = 1, #chunks do
+                    local t0 = os.clock()
+                    while ready[i] == nil do
+                        if not alive() then return end
+                        if os.clock() - t0 > 40 then
+                            ready[i] = false
+                            break
+                        end
+                        task.wait(0.05)
+                    end
+                    if not alive() then return end
+                    local asset = ready[i]
+                    if asset then
+                        local snd = Instance.new("Sound")
+                        snd.Name = "SkyAIVoice"
+                        snd.SoundId = asset
+                        snd.Volume = 1
+                        snd.Parent = game:GetService("SoundService")
+                        SkyAI.voiceSound = snd
+                        local done = false
+                        snd.Ended:Connect(function() done = true end)
+                        snd:Play()
+                        local s0 = os.clock()
+                        while not done do
+                            if not alive() then break end
+                            local el = os.clock() - s0
+                            if el > 45 then break end
+                            if el > 8 and snd.TimeLength == 0 then break end
+                            task.wait(0.05)
+                        end
+                        pcall(function() snd:Destroy() end)
+                        if SkyAI.voiceSound == snd then SkyAI.voiceSound = nil end
+                        if paths[i] and type(delfile) == "function" then pcall(delfile, paths[i]) end
+                        if not alive() then return end
+                    end
+                end
+                if alive() and onDone then onDone() end
+            end)
+        end
+
+        -- رد صوتي بسيط داخل الدردشة (زر 🔊)
+        SkyAI.speak = function(text)
+            if not SkyAI.voiceOn then return end
+            if SkyAI.vc and SkyAI.vc.active then return end
+            SkyAI.playSpeech(text)
+        end
+
+        -- أزرار 🔊 و 🎙️ بجانب زر 📎 (تظهر بتاب Sky AI فقط)
+        SkyAI.refreshVoiceBtn = function()
+            local b = ChatInputBar:FindFirstChild("SkyAIVoiceBtn")
+            if not b then return end
+            b.Text = SkyAI.voiceOn and "🔊" or "🔇"
+            local st = b:FindFirstChildOfClass("UIStroke")
+            if st then st.Color = SkyAI.voiceOn and Color3.fromRGB(0, 255, 140) or Color3.fromRGB(120, 120, 130) end
+        end
+
+        -- قائمة اختيار الصوت (تُستخدم من زر أعلى اليمين ومن تاب الإعدادات)
+        SkyAI.openVoicePicker = function(parent, pos)
+            if not parent or not parent.Parent then return end
+            local old = parent:FindFirstChild("SkyAIVoicePicker")
+            if old then old:Destroy() return end
+            local panel = Instance.new("Frame")
+            panel.Name = "SkyAIVoicePicker"
+            panel.AnchorPoint = Vector2.new(1, 0)
+            panel.Position = pos or UDim2.new(1, -12, 0, 54)
+            panel.Size = UDim2.new(0, 245, 0, 485)
+            panel.BackgroundColor3 = Color3.fromRGB(22, 18, 38)
+            panel.BorderSizePixel = 0
+            panel.ZIndex = 80
+            panel.Parent = parent
+            Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+            local stroke = Instance.new("UIStroke", panel)
+            stroke.Color = Color3.fromRGB(140, 82, 255)
+            stroke.Thickness = 1.5
+            local title = Instance.new("TextLabel", panel)
+            title.Size = UDim2.new(1, -12, 0, 30)
+            title.Position = UDim2.new(0, 6, 0, 3)
+            title.BackgroundTransparency = 1
+            title.Text = "🎙️ اختر صوت الذكاء الاصطناعي"
+            title.TextColor3 = Color3.new(1, 1, 1)
+            title.Font = Enum.Font.GothamBold
+            title.TextSize = 12
+            title.ZIndex = 81
+            for i, v in ipairs(SkyAI.VOICES) do
+                local b = Instance.new("TextButton")
+                b.Size = UDim2.new(1, -12, 0, 28)
+                b.Position = UDim2.new(0, 6, 0, 32 + (i - 1) * 30)
+                b.BackgroundColor3 = (SkyAI.VOICE_NAME == v.id) and Color3.fromRGB(65, 42, 105) or Color3.fromRGB(36, 31, 51)
+                b.BorderSizePixel = 0
+                b.Text = (SkyAI.VOICE_NAME == v.id and "✓ " or "") .. v.label .. " · " .. v.gender
+                b.TextColor3 = Color3.new(1, 1, 1)
+                b.Font = Enum.Font.GothamMedium
+                b.TextSize = 12
+                b.ZIndex = 81
+                b.Parent = panel
+                Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+                b.MouseButton1Click:Connect(function()
+                    SkyAI.setVoice(v.id)
+                    panel:Destroy()
+                end)
+            end
+            -- إعدادات شخصية Sky AI داخل نفس نافذة اختيار الصوت
+            local personaTitle = Instance.new("TextLabel")
+            personaTitle.Size = UDim2.new(1, -12, 0, 22)
+            personaTitle.Position = UDim2.new(0, 6, 0, 214)
+            personaTitle.BackgroundTransparency = 1
+            personaTitle.Text = "🤖 شخصية المساعد"
+            personaTitle.TextColor3 = Color3.new(1, 1, 1)
+            personaTitle.Font = Enum.Font.GothamBold
+            personaTitle.TextSize = 12
+            personaTitle.TextXAlignment = Enum.TextXAlignment.Right
+            personaTitle.ZIndex = 81
+            personaTitle.Parent = panel
+
+            local function personaButton(id, label, x, color)
+                local b = Instance.new("TextButton")
+                b.Name = id
+                b.Size = UDim2.new(0.5, -9, 0, 28)
+                b.Position = UDim2.new(x, x == 0 and 6 or 3, 0, 238)
+                b.BackgroundColor3 = color
+                b.BorderSizePixel = 0
+                b.Text = label
+                b.TextColor3 = Color3.new(1, 1, 1)
+                b.Font = Enum.Font.GothamBold
+                b.TextSize = 12
+                b.ZIndex = 81
+                b.Parent = panel
+                Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+                b.MouseButton1Click:Connect(function()
+                    SkyAI.setPersonaGender(id == "SkyAIMaleBtn" and "male" or "female")
+                    if SkyAI.personaMaleBtn then SkyAI.personaMaleBtn.BackgroundColor3 = SkyAI.PERSONA_GENDER == "male" and Color3.fromRGB(35, 105, 210) or Color3.fromRGB(45, 55, 75) end
+                    if SkyAI.personaFemaleBtn then SkyAI.personaFemaleBtn.BackgroundColor3 = SkyAI.PERSONA_GENDER == "female" and Color3.fromRGB(220, 80, 145) or Color3.fromRGB(75, 48, 65) end
+                end)
+                return b
+            end
+            SkyAI.personaMaleBtn = personaButton("SkyAIMaleBtn", "♂ ولد", 0, Color3.fromRGB(35, 105, 210))
+            SkyAI.personaFemaleBtn = personaButton("SkyAIFemaleBtn", "♀ بنت", 0.5, Color3.fromRGB(75, 48, 65))
+            SkyAI.personaMaleBtn.BackgroundColor3 = SkyAI.PERSONA_GENDER == "male" and Color3.fromRGB(35, 105, 210) or Color3.fromRGB(45, 55, 75)
+            SkyAI.personaFemaleBtn.BackgroundColor3 = SkyAI.PERSONA_GENDER == "female" and Color3.fromRGB(220, 80, 145) or Color3.fromRGB(75, 48, 65)
+
+            local nameBox = Instance.new("TextBox")
+            nameBox.Name = "SkyAICallNameBox"
+            nameBox.Size = UDim2.new(1, -12, 0, 30)
+            nameBox.Position = UDim2.new(0, 6, 0, 274)
+            nameBox.BackgroundColor3 = Color3.fromRGB(39, 39, 48)
+            nameBox.BorderSizePixel = 0
+            nameBox.TextColor3 = Color3.new(1, 1, 1)
+            nameBox.PlaceholderColor3 = Color3.fromRGB(175, 175, 185)
+            nameBox.PlaceholderText = "وش تبي SkyAI يناديك بأي اسم؟"
+            nameBox.Text = SkyAI.CALL_NAME or ""
+            nameBox.ClearTextOnFocus = false
+            nameBox.Font = Enum.Font.Gotham
+            nameBox.TextSize = 12
+            nameBox.TextXAlignment = Enum.TextXAlignment.Right
+            nameBox.ZIndex = 81
+            nameBox.Parent = panel
+            Instance.new("UICorner", nameBox).CornerRadius = UDim.new(0, 7)
+            nameBox.FocusLost:Connect(function()
+                SkyAI.setCallName(nameBox.Text)
+                nameBox.Text = SkyAI.CALL_NAME
+            end)
+
+            local profileTitle = Instance.new("TextLabel")
+            profileTitle.Size = UDim2.new(1, -12, 0, 20)
+            profileTitle.Position = UDim2.new(0, 6, 0, 309)
+            profileTitle.BackgroundTransparency = 1
+            profileTitle.Text = "🧠 ملفك الشخصي — ينحفظ تلقائياً"
+            profileTitle.TextColor3 = Color3.fromRGB(220, 205, 255)
+            profileTitle.Font = Enum.Font.GothamBold
+            profileTitle.TextSize = 11
+            profileTitle.TextXAlignment = Enum.TextXAlignment.Right
+            profileTitle.ZIndex = 81
+            profileTitle.Parent = panel
+
+            local profileBox = Instance.new("TextBox")
+            profileBox.Name = "SkyAIUserProfileBox"
+            profileBox.Size = UDim2.new(1, -12, 0, 82)
+            profileBox.Position = UDim2.new(0, 6, 0, 332)
+            profileBox.BackgroundColor3 = Color3.fromRGB(39, 39, 48)
+            profileBox.BorderSizePixel = 0
+            profileBox.TextColor3 = Color3.new(1, 1, 1)
+            profileBox.PlaceholderColor3 = Color3.fromRGB(175, 175, 185)
+            profileBox.PlaceholderText = "اكتب عنك: وش تحب؟ وش ما تحب؟ تحب المزح والفلة أو الهدوء؟ وكيف تبي أسلوبي معك؟"
+            profileBox.Text = tostring(SkyAI.USER_PROFILE.about or "")
+            profileBox.ClearTextOnFocus = false
+            profileBox.MultiLine = true
+            profileBox.TextWrapped = true
+            profileBox.TextYAlignment = Enum.TextYAlignment.Top
+            profileBox.Font = Enum.Font.Gotham
+            profileBox.TextSize = 11
+            profileBox.TextXAlignment = Enum.TextXAlignment.Right
+            profileBox.ZIndex = 81
+            profileBox.Parent = panel
+            Instance.new("UICorner", profileBox).CornerRadius = UDim.new(0, 7)
+            profileBox.FocusLost:Connect(function()
+                SkyAI.USER_PROFILE.about = tostring(profileBox.Text or ""):sub(1, 500)
+                SkyAI.saveUserProfile()
+            end)
+
+            local likesBox = Instance.new("TextBox")
+            likesBox.Name = "SkyAILikesBox"
+            likesBox.Size = UDim2.new(1, -12, 0, 27)
+            likesBox.Position = UDim2.new(0, 6, 0, 419)
+            likesBox.BackgroundColor3 = Color3.fromRGB(39, 39, 48)
+            likesBox.BorderSizePixel = 0
+            likesBox.TextColor3 = Color3.new(1, 1, 1)
+            likesBox.PlaceholderColor3 = Color3.fromRGB(175, 175, 185)
+            likesBox.PlaceholderText = "أشياء تحبها (مثال: المزح، الألعاب، البرمجة)"
+            likesBox.Text = tostring(SkyAI.USER_PROFILE.likes or "")
+            likesBox.ClearTextOnFocus = false
+            likesBox.Font = Enum.Font.Gotham
+            likesBox.TextSize = 10
+            likesBox.TextXAlignment = Enum.TextXAlignment.Right
+            likesBox.ZIndex = 81
+            likesBox.Parent = panel
+            Instance.new("UICorner", likesBox).CornerRadius = UDim.new(0, 7)
+            likesBox.FocusLost:Connect(function()
+                SkyAI.USER_PROFILE.likes = tostring(likesBox.Text or ""):sub(1, 300)
+                SkyAI.saveUserProfile()
+            end)
+
+            local dislikesBox = Instance.new("TextBox")
+            dislikesBox.Name = "SkyAIDislikesBox"
+            dislikesBox.Size = UDim2.new(1, -12, 0, 27)
+            dislikesBox.Position = UDim2.new(0, 6, 0, 450)
+            dislikesBox.BackgroundColor3 = Color3.fromRGB(39, 39, 48)
+            dislikesBox.BorderSizePixel = 0
+            dislikesBox.TextColor3 = Color3.new(1, 1, 1)
+            dislikesBox.PlaceholderColor3 = Color3.fromRGB(175, 175, 185)
+            dislikesBox.PlaceholderText = "أشياء ما تحبها (مثال: الرسمية، الإطالة، المزح)"
+            dislikesBox.Text = tostring(SkyAI.USER_PROFILE.dislikes or "")
+            dislikesBox.ClearTextOnFocus = false
+            dislikesBox.Font = Enum.Font.Gotham
+            dislikesBox.TextSize = 10
+            dislikesBox.TextXAlignment = Enum.TextXAlignment.Right
+            dislikesBox.ZIndex = 81
+            dislikesBox.Parent = panel
+            Instance.new("UICorner", dislikesBox).CornerRadius = UDim.new(0, 7)
+            dislikesBox.FocusLost:Connect(function()
+                SkyAI.USER_PROFILE.dislikes = tostring(dislikesBox.Text or ""):sub(1, 300)
+                SkyAI.saveUserProfile()
+            end)
+        end
+        SkyAI.refreshVoiceSettings = function()
+            if SkyAI.voiceSettingsBtn then
+                for _, v in ipairs(SkyAI.VOICES) do
+                    if v.id == SkyAI.VOICE_NAME then
+                        SkyAI.voiceSettingsBtn.Text = "🎙️ صوت الرد: " .. v.label .. "  ▾"
+                        break
+                    end
+                end
+            end
+        end
+
+        -- إضافة اختيار الصوت داخل تاب الإعدادات
+        pcall(function()
+            local row = Instance.new("Frame")
+            row.Name = "SkyAIVoiceSettingsRow"
+            row.Size = UDim2.new(1, -10, 0, 48)
+            row.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+            row.BorderSizePixel = 0
+            row.Parent = UI.Page7
+            row.ZIndex = 6
+            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -12, 1, -8)
+            b.Position = UDim2.new(0, 6, 0, 4)
+            b.BackgroundColor3 = Color3.fromRGB(43, 32, 67)
+            b.BorderSizePixel = 0
+            b.TextColor3 = Color3.new(1, 1, 1)
+            b.Font = Enum.Font.GothamBold
+            b.TextSize = 13
+            b.ZIndex = 7
+            b.Parent = row
+            Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+            SkyAI.voiceSettingsBtn = b
+            SkyAI.refreshVoiceSettings()
+            b.MouseButton1Click:Connect(function()
+                SkyAI.openVoicePicker(row, UDim2.new(1, -6, 1, 4))
+            end)
+        end)
+
+        SkyAI.ensureVoiceBtn = function(on)
+            pcall(function()
+                local function make(name, x, txt, strokeColor, onClick)
+                    local b = ChatInputBar:FindFirstChild(name)
+                    if not b then
+                        if not on then return end
+                        b = Instance.new("TextButton")
+                        b.Name = name
+                        b.AnchorPoint = Vector2.new(0, 0.5)
+                        b.Position = UDim2.new(0, x, 0.5, 0)
+                        b.Size = UDim2.new(0, 32, 0, 32)
+                        b.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+                        b.BorderSizePixel = 0
+                        b.AutoButtonColor = false
+                        b.Text = txt
+                        b.TextColor3 = Color3.new(1, 1, 1)
+                        b.Font = Enum.Font.GothamBold
+                        b.TextSize = 15
+                        b.ZIndex = 16
+                        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+                        local bs = Instance.new("UIStroke", b)
+                        bs.Thickness = 1.5
+                        bs.Color = strokeColor
+                        bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+                        b.MouseButton1Click:Connect(onClick)
+                        b.Parent = ChatInputBar
+                    end
+                    b.Visible = on and true or false
+                end
+                make("SkyAIVoiceBtn", 126, "🔇", Color3.fromRGB(120, 120, 130), function()
+                    SkyAI.voiceOn = not SkyAI.voiceOn
+                    if not SkyAI.voiceOn then SkyAI.stopVoice() end
+                    SkyAI.refreshVoiceBtn()
+                    SkyAI.show(SkyAI.voiceOn and "🔊 الرد الصوتي شغّال، كل ردودي بتنقال بصوت." or "🔇 الرد الصوتي وقف.", true)
+                end)
+                make("SkyAIVoiceChatBtn", 162, "🎙️", Color3.fromRGB(140, 82, 255), function()
+                    if SkyAI.vc and SkyAI.vc.open then SkyAI.vc.open() end
+                end)
+            end)
+        end
+
+        -- ═══════════ 🎙️ محادثة صوتية بواجهة مستقلة (مثل ChatGPT) ═══════════
+        -- زر 🎙️ يفتح شاشة كاملة: دائرة تتحرك، تضغط 🎤 وتتكلم بمايك الكيبورد، وإذا سكتّ ثانيتين يرسل ويرد عليك بصوته.
+        -- ما يدخل على قائمة الدردشة أبداً.
+        SkyAI.VOICE_NOTE = "\n\nملاحظة: المستخدم يكلمك بالصوت الحين، جاوب بجملة أو جملتين قصار جداً بدون إيموجي ولا رموز ولا قوائم."
+        SkyAI.vc = {active = false, state = "idle", PAUSE = 2.0}
+        do
+            local VC = SkyAI.vc
+            local TweenService = game:GetService("TweenService")
+            local RunService = game:GetService("RunService")
+            local origShow = SkyAI.show
+            local COLORS = {
+                idle = Color3.fromRGB(140, 82, 255),
+                listening = Color3.fromRGB(0, 200, 255),
+                thinking = Color3.fromRGB(255, 170, 70),
+                speaking = Color3.fromRGB(110, 255, 170),
+            }
+            local LABELS = {
+                idle = "اضغط 🎤 وتكلم",
+                listening = "أسمعك... اضغط مايك الكيبورد وتكلم",
+                thinking = "أفكر...",
+                speaking = "أتكلم... (اضغط الدائرة عشان توقفني)",
+            }
+            local EMOJI = {idle = "🎙️", listening = "👂", thinking = "💭", speaking = "🔊"}
+
+            -- 📌 زر "ليه ما أقدر أتكلم بصوتي" يطلع مرة وحدة بس: نحفظ إنه انفتح بملف عشان ما يرجع حتى لو عيدت تشغيل السكربت
+            -- (لو تبي ترجّعه للتجربة: احذف الملف SkyConfig/VoiceWhyShown.txt)
+            local WHY_FILE = "SkyConfig/VoiceWhyShown.txt"
+            local WHY_TITLE = "ليه ما أقدر أتكلم معه/ها بصوتي؟"
+            local WHY_BODY = "لأن روبلوكس ما تسمح لأي سكربت يسجّل صوتك من المايك. أداة التسجيل عندهم ما تشتغل مع المايك، وحتى لو شغّلها السكربت ما تعطيه الصوت نفسه عشان يتحوّل لنص. يعني السكربت ما يقدر يسمعك مباشرة، وهذا شي من روبلوكس نفسها وما نقدر نتخطاه.\n\nالحل البديل:\n1. اضغط 🎤 فوق.\n2. اضغط مايك الكيبورد (الكتابة بالصوت) وتكلم.\n3. إذا سكتّ ثانيتين أرسل كلامك وأرد عليك بصوتي، وبعدها أرجع أسمعك.\n\nوأثناء المحادثة الصوتية أكتم كل أصوات اللعبة، وترجع لما تقفل الشاشة."
+            VC.whySeen = function()
+                if VC.whySeenFlag then return true end
+                local ok, r = pcall(function() return type(isfile) == "function" and isfile(WHY_FILE) end)
+                if ok and r then VC.whySeenFlag = true end
+                return VC.whySeenFlag == true
+            end
+            local function markWhySeen()
+                VC.whySeenFlag = true
+                pcall(function()
+                    if type(writefile) ~= "function" then return end
+                    if type(makefolder) == "function" and type(isfolder) == "function" and not isfolder("SkyConfig") then makefolder("SkyConfig") end
+                    writefile(WHY_FILE, "1")
+                end)
+            end
+
+            local function mk(class, props, parent)
+                local o = Instance.new(class)
+                for k, v in pairs(props) do o[k] = v end
+                o.Parent = parent
+                return o
+            end
+            local function round(o, r)
+                local c = Instance.new("UICorner")
+                c.CornerRadius = (r == 1) and UDim.new(1, 0) or UDim.new(0, r)
+                c.Parent = o
+            end
+
+            local function build()
+                local CG = game:GetService("CoreGui")
+                pcall(function() local old = CG:FindFirstChild("SkyVoiceChat"); if old then old:Destroy() end end)
+                local gui = Instance.new("ScreenGui")
+                gui.Name = "SkyVoiceChat"
+                gui.IgnoreGuiInset = true
+                gui.ResetOnSpawn = false
+                gui.DisplayOrder = 5000
+                local okP = pcall(function() gui.Parent = CG end)
+                if not okP or not gui.Parent then
+                    gui.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+                end
+
+                local bg = mk("Frame", {Name = "BG", Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Active = true}, gui)
+                local bgGrad = Instance.new("UIGradient")
+                bgGrad.Color = ColorSequence.new(Color3.fromRGB(26, 16, 56), Color3.fromRGB(4, 4, 12))
+                bgGrad.Rotation = 90
+                bgGrad.Parent = bg
+
+                mk("TextLabel", {AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.new(1, -40, 0, 24), Position = UDim2.new(0.5, 0, 1, -8), BackgroundTransparency = 1,
+                    Text = "🎙️ محادثة صوتية مع Sky AI", TextColor3 = Color3.fromRGB(150, 150, 185), Font = Enum.Font.GothamBold, TextSize = 13}, bg)
+                local closeBtn = mk("TextButton", {Size = UDim2.new(0, 40, 0, 40), Position = UDim2.new(1, -52, 0, 8), BackgroundColor3 = Color3.fromRGB(45, 32, 80),
+                    Text = "✕", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 18, AutoButtonColor = false}, bg)
+                round(closeBtn, 1)
+                local voiceSettingsBtn = mk("TextButton", {
+                    Size = UDim2.new(0, 40, 0, 40),
+                    Position = UDim2.new(1, -98, 0, 8),
+                    BackgroundColor3 = Color3.fromRGB(45, 32, 80),
+                    Text = "⚙️", TextColor3 = Color3.new(1, 1, 1),
+                    Font = Enum.Font.GothamBold, TextSize = 18, AutoButtonColor = false,
+                    ZIndex = 30
+                }, bg)
+                round(voiceSettingsBtn, 1)
+                voiceSettingsBtn.MouseButton1Click:Connect(function()
+                    SkyAI.openVoicePicker(bg, UDim2.new(1, -12, 0, 54))
+                end)
+
+                -- ❓ زر "ليه ما أقدر أتكلم بصوتي؟": فوق يسار، متحرك ويلفت النظر، ويطلع مرة وحدة بس (بعد ما تفتحه ما يرجع أبداً)
+                local why, whyScale, whyGrad, whyStroke
+                if not VC.whySeen() then
+                    why = mk("TextButton", {Name = "WhyBtn", Size = UDim2.new(0, 214, 0, 38), Position = UDim2.new(0, 12, 0, 8), BackgroundColor3 = Color3.new(1, 1, 1),
+                        Text = "", AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 20}, bg)
+                    round(why, 1)
+                    whyGrad = Instance.new("UIGradient")
+                    whyGrad.Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0, Color3.fromRGB(140, 82, 255)),
+                        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 200, 255)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(140, 82, 255)),
+                    })
+                    whyGrad.Parent = why
+                    whyStroke = mk("UIStroke", {Thickness = 2, Color = Color3.new(1, 1, 1), Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, why)
+                    whyScale = mk("UIScale", {Scale = 1}, why)
+                    mk("TextLabel", {Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "❓ ليه ما أقدر أتكلم بصوتي؟",
+                        TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 13, ZIndex = 21}, why)
+                end
+
+                -- 📝 خانة تظهر فيها كلماتك (مايك الكيبورد يكتب فيها)
+                local row = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 58), Size = UDim2.new(0.9, 0, 0, 40), BackgroundTransparency = 1}, bg)
+                mk("UISizeConstraint", {MaxSize = Vector2.new(480, 40)}, row)
+                local box = mk("TextBox", {Size = UDim2.new(1, -48, 1, 0), BackgroundColor3 = Color3.fromRGB(34, 26, 62), Text = "", ClearTextOnFocus = false,
+                    PlaceholderText = "كلامك يظهر هنا...", PlaceholderColor3 = Color3.fromRGB(140, 140, 175), TextColor3 = Color3.new(1, 1, 1),
+                    Font = Enum.Font.GothamMedium, TextSize = 15, BorderSizePixel = 0}, row)
+                round(box, 1)
+                local mic = mk("TextButton", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.new(0, 40, 1, 0),
+                    BackgroundColor3 = Color3.fromRGB(140, 82, 255), Text = "🎤", TextSize = 18, Font = Enum.Font.GothamBold, AutoButtonColor = false}, row)
+                round(mic, 1)
+
+                -- 🔮 الدائرة
+                local cx = UDim2.new(0.5, 0, 0.5, 20)
+                local ring1 = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = cx, Size = UDim2.new(0, 140, 0, 140), BackgroundColor3 = COLORS.idle, BackgroundTransparency = 0.8, BorderSizePixel = 0}, bg)
+                round(ring1, 1)
+                local ring2 = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = cx, Size = UDim2.new(0, 140, 0, 140), BackgroundColor3 = COLORS.idle, BackgroundTransparency = 0.8, BorderSizePixel = 0}, bg)
+                round(ring2, 1)
+                local orb = mk("TextButton", {AnchorPoint = Vector2.new(0.5, 0.5), Position = cx, Size = UDim2.new(0, 140, 0, 140), BackgroundColor3 = COLORS.idle,
+                    Text = "", AutoButtonColor = false, BorderSizePixel = 0}, bg)
+                round(orb, 1)
+                local stroke = mk("UIStroke", {Thickness = 3, Color = COLORS.idle, Transparency = 0.3}, orb)
+                local grad = Instance.new("UIGradient")
+                grad.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 150, 170))
+                grad.Rotation = 45
+                grad.Parent = orb
+                local emoji = mk("TextLabel", {Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "🎙️", TextSize = 52, Font = Enum.Font.GothamBold, TextColor3 = Color3.new(1, 1, 1)}, orb)
+
+                local status = mk("TextLabel", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 112), Size = UDim2.new(0.9, 0, 0, 24), BackgroundTransparency = 1,
+                    Text = LABELS.idle, TextColor3 = Color3.fromRGB(225, 225, 245), Font = Enum.Font.GothamBold, TextSize = 15}, bg)
+                local caption = mk("TextLabel", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 138), Size = UDim2.new(0.86, 0, 0, 56), BackgroundTransparency = 1,
+                    Text = "", TextColor3 = Color3.fromRGB(180, 180, 210), Font = Enum.Font.Gotham, TextSize = 14, TextWrapped = true,
+                    TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd}, bg)
+
+                return {gui = gui, bg = bg, orb = orb, stroke = stroke, ring1 = ring1, ring2 = ring2, grad = grad, emoji = emoji,
+                    status = status, caption = caption, box = box, mic = mic, close = closeBtn,
+                    why = why, whyScale = whyScale, whyGrad = whyGrad, whyStroke = whyStroke, voiceSettings = voiceSettingsBtn}
+            end
+
+            local function setState(st)
+                if not VC.active or not VC.ui then return end
+                VC.state = st
+                local ui = VC.ui
+                pcall(function()
+                    TweenService:Create(ui.orb, TweenInfo.new(0.3), {BackgroundColor3 = COLORS[st]}):Play()
+                    ui.stroke.Color = COLORS[st]
+                    ui.ring1.BackgroundColor3 = COLORS[st]
+                    ui.ring2.BackgroundColor3 = COLORS[st]
+                    ui.status.Text = LABELS[st]
+                    ui.emoji.Text = EMOJI[st]
+                end)
+            end
+
+            local function startAnim()
+                if VC.animConn then VC.animConn:Disconnect() end
+                local t0 = os.clock()
+                VC.animConn = RunService.RenderStepped:Connect(function()
+                    local ui = VC.ui
+                    if not ui or not ui.orb.Parent then return end
+                    local t = os.clock() - t0
+                    local st = VC.state
+                    local s = 1
+                    if st == "idle" then
+                        s = 1 + 0.025 * math.sin(t * 1.6)
+                    elseif st == "listening" then
+                        s = 1 + 0.06 * math.sin(t * 4)
+                    elseif st == "thinking" then
+                        s = 1 + 0.04 * math.sin(t * 7)
+                        ui.grad.Rotation = (t * 220) % 360
+                    elseif st == "speaking" then
+                        local ld = 0
+                        local snd = SkyAI.voiceSound
+                        if snd and snd.Parent then ld = math.min(snd.PlaybackLoudness, 700) end
+                        s = 1 + ld / 1600 + 0.02 * math.sin(t * 9)
+                    end
+                    local d = 140 * s
+                    ui.orb.Size = UDim2.new(0, d, 0, d)
+                    local speed = (st == "idle") and 0.35 or 0.9
+                    local p1 = (t * speed) % 1
+                    local p2 = (p1 + 0.5) % 1
+                    local d1 = 140 + 90 * p1
+                    local d2 = 140 + 90 * p2
+                    ui.ring1.Size = UDim2.new(0, d1, 0, d1)
+                    ui.ring1.BackgroundTransparency = 0.7 + 0.3 * p1
+                    ui.ring2.Size = UDim2.new(0, d2, 0, d2)
+                    ui.ring2.BackgroundTransparency = 0.7 + 0.3 * p2
+                    local w = ui.why
+                    if w and w.Parent then
+                        ui.whyScale.Scale = 1 + 0.06 * math.sin(t * 3.5)
+                        ui.whyGrad.Offset = Vector2.new(math.sin(t * 1.5) * 0.5, 0)
+                        ui.whyStroke.Transparency = 0.15 + 0.2 * (0.5 + 0.5 * math.sin(t * 4))
+                        w.Rotation = ((t % 3) < 0.5) and (5 * math.sin(t * 28)) or 0 -- هزّة خفيفة كل كم ثانية تلفت النظر
+                    end
+                end)
+            end
+
+            VC.setCaption = function(t)
+                if VC.ui then pcall(function() VC.ui.caption.Text = tostring(t or "") end) end
+            end
+
+            -- يفتح الخانة وينتظر كلامك
+            VC.listen = function()
+                if not VC.active then return end
+                setState("listening")
+                task.delay(0.35, function()
+                    if VC.active and VC.state == "listening" and VC.ui and not VC.ui.whyPanel then
+                        pcall(function() VC.ui.box:CaptureFocus() end)
+                    end
+                end)
+            end
+
+            -- رد Sky AI: يظهر نصه تحت الدائرة وينقال بصوت، وبعدها يرجع يسمعك
+            VC.onText = function(text)
+                if not VC.active then return end
+                VC.setCaption(text)
+                setState("speaking")
+                SkyAI.playSpeech(text, function()
+                    if VC.active then VC.listen() end
+                end)
+            end
+
+            -- يرسل كلامك للذكاء الاصطناعي (بدون ما يمر على الدردشة)
+            VC.send = function(text)
+                text = tostring(text or "")
+                text = text:gsub("^%s+", "")
+                text = text:gsub("%s+$", "")
+                if text == "" or not VC.active or not VC.ui then return end
+                if SkyAI.busy or VC.state == "thinking" then return end
+                VC.ui.box.Text = ""
+                pcall(function() VC.ui.box:ReleaseFocus() end)
+                text = SkyAI.safeCut(text, SkyAI.MAX_Q or 300)
+                VC.setCaption("أنت: " .. text)
+                if SkyAI.isImageRequest(text) or SkyAI.isScriptRequest(text) then
+                    VC.onText("هنا نسولف بالصوت بس. الصور والسكربتات اطلبها من تاب Sky AI بالدردشة.")
+                    return
+                end
+                setState("thinking")
+                SkyAI.last = os.clock() - (SkyAI.COOLDOWN or 3) - 1
+                SkyAI.ask(text)
+                -- احتياط: لو ما صار رد (مثلاً الذكاء رفض الطلب بصمت) نرجع نسمعك
+                task.delay(2, function()
+                    if VC.active and VC.state == "thinking" and not SkyAI.busy then VC.listen() end
+                end)
+            end
+
+            -- 🔇 أثناء المحادثة الصوتية: تنكتم كل أصوات اللعبة ما عدا صوت Sky AI، وترجع لما تقفل الشاشة
+            local muteState = {group = nil, conn = nil, saved = {}}
+            local function muteGame()
+                if muteState.group then return end
+                local grp = Instance.new("SoundGroup")
+                grp.Name = "SkyVoiceChatMute"
+                grp.Volume = 0
+                grp.Parent = game:GetService("SoundService")
+                muteState.group = grp
+                muteState.saved = {}
+                local function mute(snd)
+                    if not snd:IsA("Sound") or snd.Name == "SkyAIVoice" then return end
+                    pcall(function()
+                        if snd.SoundGroup ~= grp then
+                            muteState.saved[snd] = snd.SoundGroup or false
+                            snd.SoundGroup = grp
+                        end
+                    end)
+                end
+                muteState.conn = game.DescendantAdded:Connect(mute)
+                task.spawn(function()
+                    local n = 0
+                    for _, d in ipairs(game:GetDescendants()) do
+                        if muteState.group ~= grp then return end
+                        mute(d)
+                        n = n + 1
+                        if n % 1500 == 0 then task.wait() end
+                    end
+                end)
+            end
+            local function unmuteGame()
+                if muteState.conn then muteState.conn:Disconnect(); muteState.conn = nil end
+                local grp = muteState.group
+                muteState.group = nil
+                for snd, old in pairs(muteState.saved) do
+                    pcall(function()
+                        if snd.SoundGroup == grp then snd.SoundGroup = old or nil end
+                    end)
+                end
+                muteState.saved = {}
+                if grp then pcall(function() grp:Destroy() end) end
+            end
+
+            -- ❓ لوحة السبب: زر ✕ تحت ما ينضغط إلا بعد 8 ثواني، وبعدها تختفي اللوحة ولا يرجع الزر أبداً
+            local function openWhy(ui)
+                if ui.whyPanel then return end
+                markWhySeen()
+                local w = ui.why
+                if w then
+                    ui.why = nil
+                    pcall(function() TweenService:Create(w, TweenInfo.new(0.25), {Size = UDim2.new(0, 0, 0, 0)}):Play() end)
+                    task.delay(0.3, function() pcall(function() w:Destroy() end) end)
+                end
+                local overlay = mk("Frame", {Name = "WhyOverlay", Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.new(0, 0, 0),
+                    BackgroundTransparency = 0.35, BorderSizePixel = 0, Active = true, ZIndex = 50}, ui.bg)
+                local card = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0.9, 0, 0.82, 0),
+                    BackgroundColor3 = Color3.fromRGB(24, 18, 48), BorderSizePixel = 0, ZIndex = 51}, overlay)
+                round(card, 16)
+                mk("UISizeConstraint", {MaxSize = Vector2.new(520, 380)}, card)
+                mk("UIStroke", {Thickness = 2, Color = Color3.fromRGB(140, 82, 255)}, card)
+                mk("TextLabel", {Size = UDim2.new(1, -28, 0, 40), Position = UDim2.new(0, 14, 0, 8), BackgroundTransparency = 1, Text = "❓ " .. WHY_TITLE,
+                    TextColor3 = Color3.fromRGB(0, 220, 255), Font = Enum.Font.GothamBold, TextSize = 16, TextWrapped = true, ZIndex = 52}, card)
+                local scroll = mk("ScrollingFrame", {Position = UDim2.new(0, 14, 0, 52), Size = UDim2.new(1, -28, 1, -118), BackgroundTransparency = 1, BorderSizePixel = 0,
+                    ScrollBarThickness = 4, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 52}, card)
+                mk("TextLabel", {Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = WHY_BODY,
+                    TextColor3 = Color3.fromRGB(225, 225, 245), Font = Enum.Font.Gotham, TextSize = 15, TextWrapped = true,
+                    TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 53}, scroll)
+                local xb = mk("TextButton", {AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.new(0, 170, 0, 42),
+                    BackgroundColor3 = Color3.fromRGB(70, 60, 100), Text = "✕  إغلاق (8)", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold,
+                    TextSize = 15, AutoButtonColor = false, ZIndex = 52}, card)
+                round(xb, 12)
+                local ready = false
+                xb.MouseButton1Click:Connect(function()
+                    if not ready then return end
+                    ui.whyPanel = nil
+                    pcall(function() overlay:Destroy() end)
+                    if VC.active and (VC.state == "idle" or VC.state == "listening") then VC.listen() end
+                end)
+                task.spawn(function()
+                    for i = 8, 1, -1 do
+                        if not overlay.Parent then return end
+                        xb.Text = "✕  إغلاق (" .. tostring(i) .. ")"
+                        task.wait(1)
+                    end
+                    if not overlay.Parent then return end
+                    ready = true
+                    xb.Text = "✕  إغلاق"
+                    xb.BackgroundColor3 = Color3.fromRGB(0, 170, 110)
+                end)
+                ui.whyPanel = overlay
+            end
+
+            VC.close = function()
+                if not VC.active then return end
+                VC.active = false
+                unmuteGame()
+                SkyAI.stopVoice()
+                if VC.animConn then VC.animConn:Disconnect(); VC.animConn = nil end
+                local ui = VC.ui
+                VC.ui = nil
+                if ui then
+                    pcall(function() ui.box:ReleaseFocus() end)
+                    pcall(function() ui.gui:Destroy() end)
+                end
+            end
+
+            VC.open = function()
+                if VC.active then return end
+                local ok, ui = pcall(build)
+                if not ok or type(ui) ~= "table" then
+                    pcall(warn, "[SkyAI] فشل فتح المحادثة الصوتية: " .. tostring(ui))
+                    return
+                end
+                VC.active = true
+                VC.ui = ui
+                VC.state = "idle"
+                ui.close.MouseButton1Click:Connect(function() VC.close() end)
+                if ui.why then ui.why.MouseButton1Click:Connect(function() openWhy(ui) end) end
+                muteGame()
+                ui.mic.MouseButton1Click:Connect(function()
+                    if VC.state == "speaking" then SkyAI.stopVoice() end
+                    if VC.state == "thinking" then return end
+                    VC.listen()
+                end)
+                ui.orb.MouseButton1Click:Connect(function()
+                    if VC.state == "speaking" then SkyAI.stopVoice() end
+                    if VC.state == "thinking" then return end
+                    VC.listen()
+                end)
+                local lastEdit = 0
+                ui.box:GetPropertyChangedSignal("Text"):Connect(function()
+                    if not VC.active then return end
+                    local txt = ui.box.Text
+                    if txt:gsub("%s+", "") == "" then return end
+                    if VC.state == "speaking" then SkyAI.stopVoice(); setState("listening") end -- لو تكلمت وهو يتكلم، يسكت
+                    lastEdit = os.clock()
+                    local mine = lastEdit
+                    task.delay(VC.PAUSE, function()
+                        if lastEdit ~= mine or not VC.active then return end
+                        VC.send(ui.box.Text)
+                    end)
+                end)
+                ui.box.FocusLost:Connect(function(enter)
+                    if enter and VC.active then VC.send(ui.box.Text) end
+                end)
+                setState("idle")
+                startAnim()
+                VC.onText("هلا! تكلم معي وأنا أسمعك.")
+            end
+
+            -- أي رد من Sky AI وقت المحادثة الصوتية يروح للشاشة الصوتية بدل الدردشة
+            SkyAI.show = function(text, forceTab)
+                if VC.active then
+                    VC.onText(text)
+                    return
+                end
+                return origShow(text, forceTab)
+            end
+        end
+
         -- هل الرسالة طلب صورة؟
         SkyAI.isImageRequest = function(q)
             if type(q) ~= "string" or q == "" then return false end
@@ -23162,6 +23471,51 @@ end))
         end
 
         SkyAI.ask = function(question)
+            question = tostring(question or "")
+            -- 🧠 حفظ المعلومات التي يصرّح بها المستخدم بنفسه بين الجلسات.
+            local q = question:gsub("^%s+", ""):gsub("%s+$", "")
+            local explicitName = q:match("اسمي%s+([^،%.!؟?]+)") or q:match("نادني%s+([^،%.!؟?]+)") or q:match("ناديـني%s+([^،%.!؟?]+)")
+            if explicitName and #explicitName <= 32 then SkyAI.setCallName(explicitName) end
+            local low = q:lower()
+            local liked = q:match("أنا أحب%s+(.+)") or q:match("انا احب%s+(.+)") or q:match("أحب%s+(.+)") or q:match("احب%s+(.+)")
+            if liked and #liked > 1 and #liked <= 220 then
+                SkyAI.USER_PROFILE.likes = liked:gsub("[%.!؟?]+$", ""):sub(1, 300)
+                SkyAI.saveUserProfile()
+            end
+            local disliked = q:match("أنا ما أحب%s+(.+)") or q:match("انا ما احب%s+(.+)") or q:match("ما أحب%s+(.+)") or q:match("ما احب%s+(.+)")
+            if disliked and #disliked > 1 and #disliked <= 220 then
+                SkyAI.USER_PROFILE.dislikes = disliked:gsub("[%.!؟?]+$", ""):sub(1, 300)
+                SkyAI.saveUserProfile()
+            end
+            if low:find("احب المزح", 1, true) or low:find("أحب المزح", 1, true) or low:find("احب الفله", 1, true) or low:find("أحب الفلة", 1, true) then
+                SkyAI.USER_PROFILE.style = "يحب المزح والفلة والجو المرح"
+                SkyAI.USER_PROFILE.likes = ((SkyAI.USER_PROFILE.likes or "") .. "، المزح والفلة"):sub(1, 300)
+                SkyAI.saveUserProfile()
+            elseif low:find("ما احب المزح", 1, true) or low:find("ما أحب المزح", 1, true) or low:find("لا تمزح", 1, true) then
+                SkyAI.USER_PROFILE.style = "يفضل الجدية والهدوء ولا يحب المزح"
+                SkyAI.USER_PROFILE.dislikes = ((SkyAI.USER_PROFILE.dislikes or "") .. "، المزح"):sub(1, 300)
+                SkyAI.saveUserProfile()
+            elseif low:find("احب الهدوء", 1, true) or low:find("أحب الهدوء", 1, true) then
+                SkyAI.USER_PROFILE.style = "يفضل الهدوء والأسلوب الهادئ"
+                SkyAI.saveUserProfile()
+            elseif low:find("انا فله", 1, true) or low:find("أنا فلة", 1, true) or low:find("احب الضحك", 1, true) or low:find("أحب الضحك", 1, true) then
+                SkyAI.USER_PROFILE.style = "شخص مرح ويحب الضحك والفلة"
+                SkyAI.saveUserProfile()
+            elseif low:find("انا ثقيل", 1, true) or low:find("أنا ثقيل", 1, true) or low:find("ما احب السوالف", 1, true) then
+                SkyAI.USER_PROFILE.style = "يميل للهدوء والجدية، لا تكثر المزح أو الإطالة معه"
+                SkyAI.saveUserProfile()
+            end
+            -- إجابة مضمونة للاسم من الذاكرة المحلية، حتى لو النموذج تجاهل التعليمات.
+            local nameQuestion = low:find("وش اسمي", 1, true) or low:find("ايش اسمي", 1, true) or low:find("ما اسمي", 1, true) or low:find("وش تناديني", 1, true) or low:find("بماذا تناديني", 1, true)
+            if nameQuestion and SkyAI.CALL_NAME and SkyAI.CALL_NAME ~= "" then
+                local reply = "اسمك " .. SkyAI.CALL_NAME .. "، وأناديك فيه دايم 😎"
+                table.insert(SkyAI.history, {role = "user", content = question})
+                table.insert(SkyAI.history, {role = "assistant", content = reply})
+                while #SkyAI.history > 6 do table.remove(SkyAI.history, 1) end
+                SkyAI.show(reply)
+                if SkyAI.speak then SkyAI.speak(reply) end
+                return
+            end
             if SkyAI.busy then
                 Notify("🤖 Sky AI", "انتظر الرد السابق", Color3.fromRGB(255, 170, 70), true)
                 return
@@ -23218,6 +23572,8 @@ end))
                 end
             end
             local limited = (not isScript) and (SkyAI.limitUntil ~= nil) or false
+            -- وضع المحادثة الصوتية: ردود قصيرة وطلب أسرع بدون سلسلة محاولات طويلة
+            local voiceMode = (not isScript) and (SkyAI.vc and SkyAI.vc.active) or false
             SkyAI.token = (SkyAI.token or 0) + 1
             local myToken = SkyAI.token
             SkyAI.setTyping(true)
@@ -23244,23 +23600,68 @@ end))
                         end)
                         SkyAI.gameName = (okG and type(infoG) == "table" and infoG.Name) or "غير معروف"
                     end
-                    local userInfo = "\n\nمعلومات المستخدم الحالي:\n- اسم الحساب: " .. tostring(lp.Name)
-                        .. "\n- الاسم الظاهر: " .. tostring(lp.DisplayName)
+                    local character = lp.Character
+                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    local teamName = (lp.Team and lp.Team.Name) or "بدون فريق"
+                    local profile = SkyAI.USER_PROFILE or {}
+                    local liveState = SkyAI.LIVE_GAME_STATE or {}
+                    local liveInfo = "\n\nمراقبة اللعب المباشرة (معلومات تقريبية من العميل وليست دليلاً قاطعاً):"
+                        .. "\n- الحالة الحالية: " .. tostring(liveState.status or "طبيعي")
+                        .. "\n- آخر حدث ملحوظ: " .. tostring(liveState.lastEvent or "لا يوجد")
+                        .. "\n- سرعة الحركة الأفقية التقريبية: " .. tostring(liveState.horizontalSpeed or 0)
+                        .. "\n- سرعة الحركة العمودية التقريبية: " .. tostring(liveState.verticalSpeed or 0)
+                        .. "\n- مانع الطيران مفعّل: " .. tostring(State and State.AntiFlingActive or false)
+                    local userInfo = "\n\nملف المستخدم المحفوظ محلياً (مهم: استخدمه تلقائياً في كل محادثة، ولا تسأل عن شيء موجود هنا):\n- الاسم المفضل والثابت: " .. tostring((SkyAI.CALL_NAME ~= "" and SkyAI.CALL_NAME) or "لم يحدد اسماً بعد")
+                        .. "\n- أشياء يحبها: " .. tostring(profile.likes or "غير محدد")
+                        .. "\n- أشياء لا يحبها: " .. tostring(profile.dislikes or "غير محدد")
+                        .. "\n- أسلوبه وشخصيته المفضلة: " .. tostring(profile.style or "غير محدد")
+                        .. "\n- معلومات إضافية عنه كتبها بنفسه: " .. tostring(profile.about or "غير محدد")
+                        .. "\nاستخدم الاسم المفضل من أول رد، ولا تقل المستخدم أو لا أعرف اسمه. إذا لم يسألك عن اسمه فلا حاجة لذكره بشكل متكرر، لكن خاطبه به طبيعياً. طابق أسلوبك مع تفضيلاته المحفوظة.\nمعلومات Roblox المتاحة:\n- اسم الحساب: " .. tostring(lp.Name)
+                        .. "\n- الاسم الظاهر في Roblox: " .. tostring(lp.DisplayName)
+                        .. "\n- رقم المستخدم في Roblox: " .. tostring(lp.UserId)
                         .. "\n- عمر الحساب بالأيام: " .. tostring(lp.AccountAge)
-                        .. "\n- اسم الماب: " .. tostring(SkyAI.gameName)
+                        .. "\n- الفريق الحالي: " .. tostring(teamName)
+                        .. "\n- الصحة الحالية: " .. tostring(humanoid and math.floor(humanoid.Health) or "غير متاحة")
+                        .. "\n- الصحة القصوى: " .. tostring(humanoid and math.floor(humanoid.MaxHealth) or "غير متاحة")
+                        .. "\n- اسم التجربة/الماب: " .. tostring(SkyAI.gameName)
+                        .. "\n- رقم التجربة: " .. tostring(game.PlaceId)
                         .. "\n- عدد اللاعبين في السيرفر: " .. tostring(#game.Players:GetPlayers())
-                    local msgs = {{role = "system", content = isScript and SkyAI.SCRIPT_SYS or (SkyAI.KB .. userInfo .. (limited and SkyAI.LIMIT_NOTE or ""))}}
+                        .. liveInfo
+                    local chosenName = tostring(SkyAI.CALL_NAME or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                    local personaNote = "\n\nتعليمات ثابتة للشخصية: " .. (SkyAI.PERSONA_GENDER == "female" and "تحدث عن نفسك بصيغة المؤنث وبصوت بنت" or "تحدث عن نفسك بصيغة المذكر وبصوت ولد")
+                    if chosenName ~= "" then
+                        personaNote = personaNote .. "\nالاسم الذي اختاره المستخدم لتناديه به هو: " .. chosenName
+                            .. ". هذه معلومة مؤكدة. إذا سألك عن الاسم فأجب فوراً: " .. chosenName
+                            .. ". استخدمه بشكل طبيعي في الصوت والنص، ولا تطلب منه تكراره."
+                    else
+                        personaNote = personaNote .. "\nلم يختر المستخدم اسماً للنداء بعد. لا تخترع اسماً ولا تناده باسم افتراضي. خاطبه بشكل طبيعي دون قول (المستخدم)، وإذا سألك عن الاسم فقل له يقدر يختار اسماً من إعدادات الصوت."
+                    end
+                    local profile = SkyAI.USER_PROFILE or {}
+                    personaNote = personaNote .. "\nكيّف شخصيتك مع المستخدم: يحب: " .. tostring(profile.likes or "غير محدد")
+                        .. "؛ لا يحب: " .. tostring(profile.dislikes or "غير محدد")
+                        .. "؛ أسلوبه: " .. tostring(profile.style or "غير محدد")
+                        .. "؛ نبذة عنه: " .. tostring(profile.about or "غير محدد")
+                        .. ". إذا لم تحدد تفضيلاته بعد، كن ودوداً وخفيف الظل دون مبالغة، وتعلّم فقط مما يقوله صراحة واحفظ ما يصرّح به."
+                    personaNote = personaNote .. "\nإذا سألك المستخدم عن معلومات حساب Roblox، استخدم فقط المعلومات المتاحة أعلاه. لا تدّعِ معرفة معلوماته الشخصية خارج Roblox أو بيانات لم يشاركها معك."
+                    local msgs = {{role = "system", content = isScript and SkyAI.SCRIPT_SYS or (SkyAI.KB .. userInfo .. personaNote .. (limited and SkyAI.LIMIT_NOTE or "") .. ((SkyAI.vc and SkyAI.vc.active) and SkyAI.VOICE_NOTE or ""))}}
                     if isEdit and SkyAI.lastScript then
                         -- ✏️ تعديل: نرسل آخر سكربت كامل مع التعديل المطلوب (بدون سوالف قديمة)
                         table.insert(msgs, {role = "user", content = "السكربت الحالي:\n```lua\n" .. SkyAI.lastScript .. "\n```\n\nالتعديل المطلوب: " .. question
                             .. "\n\nطبّق التعديل على السكربت الحالي بالضبط واكتب النسخة الكاملة الجديدة بنفس الشكل، واحتفظ بنفس اسم الملف (FILE: " .. tostring(SkyAI.lastScriptName or "sky_script.lua") .. ") ولا تغيّر شي ما طلبته. مهم: لا تسأل المستخدم أي سؤال ولا تطلب توضيح؛ لو كلامه غامض (مثل: عدل هذا الشي، أو ما عجبني شي بالقائمة) فسّره بأقرب تحسين منطقي (غالبًا الواجهة أو الجزء اللي يقصده) ونفّذه، وإذا كان يشتكي من مشكلة أو إن السكربت ما يشتغل فأصلحها. لازم ترجع السكربت كامل داخل كتلة ```lua```. في «وش أضفت» اذكر التعديلات اللي سويتها بس."})
                     else
-                        for _, m in ipairs(SkyAI.history) do table.insert(msgs, m) end
+                        -- المحادثة الصوتية تحتاج سياقًا خفيفًا؛ نحتفظ بآخر تبادل فقط
+                        -- بدل إرسال سجل الدردشة الطويل مع كل سؤال.
+                        local firstHistory = voiceMode and math.max(1, #SkyAI.history - 1) or 1
+                        for i = firstHistory, #SkyAI.history do
+                            table.insert(msgs, SkyAI.history[i])
+                        end
                         table.insert(msgs, {role = "user", content = question})
                     end
                     local models = isScript and {"openai", "openai-fast", "mistral"} or {"openai-fast", "openai", "mistral"}
                     local function bodyFor(model)
-                        return HS:JSONEncode({model = model, messages = msgs, temperature = isScript and 0.2 or 0.55, max_tokens = isScript and SkyAI.SCRIPT_MAX_TOKENS or 300})
+                        return HS:JSONEncode({model = model, messages = msgs,
+                            temperature = isScript and 0.2 or (voiceMode and 0.35 or 0.55),
+                            max_tokens = isScript and SkyAI.SCRIPT_MAX_TOKENS or (voiceMode and 110 or 300)})
                     end
 
                     -- يرجع: النص، رمز الحالة
@@ -23290,6 +23691,15 @@ end))
                     -- 🔁 نعيد المحاولة لو الخدمة مشغولة أو حدّت الطلبات (429 وغيرها)
                     local waits = {1.5, 3, 5}
                     local function fetchBody()
+                        -- بالصوت نطلب من الموديل السريع مرة واحدة؛ لا ننتظر تبديل 3 موديلات
+                        -- وفواصل إعادة المحاولة التي كانت تضيف عدة ثوانٍ قبل الرد.
+                        if voiceMode then
+                            if SkyAI.token ~= myToken then return nil end
+                            local b, st = tryPost("openai-fast")
+                            if b then return b end
+                            failInfo = tostring(st)
+                            return nil
+                        end
                         for attempt = 1, 3 do
                             if SkyAI.token ~= myToken then return nil end
                             local b, st = tryPost(models[((attempt - 1) % #models) + 1])
@@ -23306,7 +23716,7 @@ end))
                     -- احتياط أخير: GET بالسؤال فقط
                     if not body and not isScript and SkyAI.token == myToken and SkyAI.API_KEY ~= "" then
                         local url = "https://gen.pollinations.ai/text/" .. HS:UrlEncode(question) .. "?key=" .. SkyAI.API_KEY
-                            .. "&system=" .. HS:UrlEncode(SkyAI.SHORT_SYS .. (limited and SkyAI.LIMIT_NOTE or ""))
+                            .. "&system=" .. HS:UrlEncode((msgs[1] and msgs[1].content) or (SkyAI.SHORT_SYS .. (limited and SkyAI.LIMIT_NOTE or "")))
                         local ok, res = pcall(request, {Url = url, Method = "GET"})
                         if ok and type(res) == "table" and (res.StatusCode == nil or res.StatusCode == 200) then
                             body = res.Body or res.body
@@ -23409,6 +23819,113 @@ end))
                     SkyAI.showScriptCard(scriptName or "sky_script.lua", scriptCode) -- 📄 الملف الوهمي أول
                 end
                 SkyAI.show(answer or SkyAI.FAILED) -- وتحته الشرح
+                if answer and not scriptCode and SkyAI.speak then SkyAI.speak(answer) end
+            end)
+        end
+
+        -- 👀 Sky AI Live Game Companion: يراقب أحداث شخصية اللاعب محلياً.
+        -- لا يقرأ الشاشة ولا يستطيع معرفة كل منطق الماب؛ يعتمد على Humanoid/RootPart المتاحين.
+        SkyAI.LIVE_GAME_STATE = {status = "طبيعي", lastEvent = "", horizontalSpeed = 0, verticalSpeed = 0}
+        SkyAI._gameWatchLastTalk = 0
+        SkyAI._gameWatchLastEvent = ""
+        SkyAI._gameWatchConnections = SkyAI._gameWatchConnections or {}
+        SkyAI.onGameEvent = function(eventKey, detail)
+            local now = os.clock()
+            if now - (SkyAI._gameWatchLastTalk or 0) < 7 then return end
+            if SkyAI._gameWatchLastEvent == eventKey and now - (SkyAI._gameWatchLastTalk or 0) < 18 then return end
+            SkyAI._gameWatchLastTalk = now
+            SkyAI._gameWatchLastEvent = eventKey
+            local profile = SkyAI.USER_PROFILE or {}
+            local serious = tostring(profile.style or ""):find("جدية", 1, true)
+                or tostring(profile.style or ""):find("هدوء", 1, true)
+                or tostring(profile.dislikes or ""):find("المزح", 1, true)
+            local line
+            if eventKey == "died" then
+                line = serious and "خسرت الجولة، عادي نركز بالمحاولة الجاية." or "هههههههه يا سبك متّ! وش صار لك؟ 😂"
+            elseif eventKey == "damage" then
+                line = serious and "انتبه، صحتك نزلت. حاول تبتعد عن الخطر." or "أوووف انضربت! انتبه على دمك لا نلحقك بالمقبرة 😂"
+            elseif eventKey == "fast" then
+                line = serious and "حركتك صارت سريعة بشكل مفاجئ؛ يمكن دفعة أو ميزة من الماب." or "لحظة لحظة! وش هالسرعة؟ شكلك هاك صح؟ 😂 يمكن الماب عطاك دفعة!"
+            elseif eventKey == "launched" then
+                line = serious and "واضح صار لك اندفاع أو دفع قوي. مانع الطيران عندك " .. (State and State.AntiFlingActive and "مفعّل" or "مو مفعّل") .. "." or "يا ساتر وش ذا الطيران؟ شكله أحد طفّرك 😂 مانع الطيران عندك " .. (State and State.AntiFlingActive and "شغال" or "مو شغال") .. "، جرّبه من المميزات!"
+            elseif eventKey == "airborne" then
+                line = serious and "أنت مرتفع عن الأرض بشكل غير معتاد؛ قد يكون من حركة الماب." or "ياخي وش فيك تطير فجأة؟ 😂 الماب قلبك صاروخ؟"
+            end
+            if not line then return end
+            SkyAI.LIVE_GAME_STATE.lastEvent = tostring(detail or eventKey)
+            SkyAI.LIVE_GAME_STATE.status = eventKey
+            -- التفاعل التلقائي بالصوت إذا كانت المحادثة الصوتية شغالة؛ وإلا يظهر داخل نافذة Sky AI.
+            pcall(function()
+                if SkyAI.vc and SkyAI.vc.active and SkyAI.speak then
+                    SkyAI.speak(line)
+                elseif SkyAI.voiceOn and SkyAI.speak then
+                    SkyAI.speak(line)
+                elseif SkyAI.show then
+                    SkyAI.show(line)
+                end
+            end)
+        end
+
+        local function SkyAIBindCharacter(character)
+            if not character then return end
+            for _, connection in ipairs(SkyAI._gameWatchConnections) do pcall(function() connection:Disconnect() end) end
+            table.clear(SkyAI._gameWatchConnections)
+            local hum = character:WaitForChild("Humanoid", 8)
+            local root = character:WaitForChild("HumanoidRootPart", 8)
+            if not hum or not root then return end
+            local previousHealth = hum.Health
+            table.insert(SkyAI._gameWatchConnections, hum.HealthChanged:Connect(function(health)
+                if health < previousHealth - 12 and health > 0 then
+                    SkyAI.onGameEvent("damage", "انخفضت الصحة إلى " .. math.floor(health))
+                end
+                previousHealth = health
+            end))
+            table.insert(SkyAI._gameWatchConnections, hum.Died:Connect(function()
+                SkyAI.LIVE_GAME_STATE.status = "ميت"
+                SkyAI.onGameEvent("died", "ماتت الشخصية")
+            end))
+            task.spawn(function()
+                local lastPosition = root.Position
+                local lastSample = os.clock()
+                local airborneStart = nil
+                while character.Parent and hum.Health > 0 and root.Parent do
+                    task.wait(0.35)
+                    local now = os.clock()
+                    local dt = math.max(now - lastSample, 0.05)
+                    local velocity = root.AssemblyLinearVelocity
+                    local horizontal = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+                    local vertical = velocity.Y
+                    local displacementSpeed = (root.Position - lastPosition).Magnitude / dt
+                    SkyAI.LIVE_GAME_STATE.horizontalSpeed = math.floor(horizontal)
+                    SkyAI.LIVE_GAME_STATE.verticalSpeed = math.floor(vertical)
+                    if horizontal > 85 or displacementSpeed > 105 then
+                        SkyAI.LIVE_GAME_STATE.status = "سرعة/اندفاع مرتفع"
+                        SkyAI.onGameEvent("fast", "سرعة أفقية " .. math.floor(horizontal) .. "، سرعة انتقال " .. math.floor(displacementSpeed))
+                    elseif vertical > 78 then
+                        SkyAI.LIVE_GAME_STATE.status = "اندفاع عمودي"
+                        SkyAI.onGameEvent("launched", "سرعة عمودية " .. math.floor(vertical))
+                    elseif math.abs(vertical) > 48 and hum.FloorMaterial == Enum.Material.Air then
+                        airborneStart = airborneStart or now
+                        if now - airborneStart > 1.8 then
+                            SkyAI.LIVE_GAME_STATE.status = "في الهواء"
+                            SkyAI.onGameEvent("airborne", "الشخصية بقيت في الهواء مع سرعة عمودية ملحوظة")
+                            airborneStart = now
+                        end
+                    else
+                        airborneStart = nil
+                        SkyAI.LIVE_GAME_STATE.status = "طبيعي"
+                    end
+                    lastPosition = root.Position
+                    lastSample = now
+                end
+            end)
+        end
+        local playerForWatch = game:GetService("Players").LocalPlayer
+        if playerForWatch then
+            if playerForWatch.Character then task.spawn(SkyAIBindCharacter, playerForWatch.Character) end
+            playerForWatch.CharacterAdded:Connect(function(character)
+                task.wait(0.5)
+                SkyAIBindCharacter(character)
             end)
         end
 
