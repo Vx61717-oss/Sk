@@ -2449,6 +2449,7 @@ do
         ["لحالك"] = "Solo",
         ["لعبة الأرقام"] = "Number Game",
         ["لعبة الرياضيات"] = "Math Game",
+["ألعاب"] = "Games",
         ["لعبة الهروب"] = "Escape Game",
         ["لعبة تطابق البطاقات"] = "Card Match Game",
         ["لعبة تكسير الطوب"] = "Brick Breaker Game",
@@ -3284,19 +3285,74 @@ local function RunMyOriginalScript()
         end)
     end
 
-    -- دالة "ضغطة" بسيطة على أي زر: ينكمش شوي وقت الضغط ويرجع بانعطاف خفيف (يدعم اللمس بالموبايل)
+    -- 🎯 ضغطة بريميوم: ينكمش من المنتصف (مو من الزاوية) + موجة ضوء تطلع من مكان الضغط + ارتداد ناعم (يدعم اللمس)
     local function _pressFeedback(btn)
-        local origSize = btn.Size
-        local shrunk = UDim2.new(origSize.X.Scale * 0.9, origSize.X.Offset * 0.9, origSize.Y.Scale * 0.9, origSize.Y.Offset * 0.9)
-        local function _press()
-            SkyTw(btn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = shrunk }):Play()
+        local pressed = false
+        local baseSize, basePos, relTw
+        local holder
+        local function getHolder()
+            if holder and holder.Parent then return holder end
+            holder = Instance.new("Frame")
+            holder.Name = "SkyRippleHolder"
+            holder.BackgroundTransparency = 1
+            holder.BorderSizePixel = 0
+            holder.ClipsDescendants = true
+            holder.Size = UDim2.new(1, 0, 1, 0)
+            holder.ZIndex = btn.ZIndex
+            holder.Parent = btn
+            return holder
+        end
+        local function ripple(input)
+            if _G.SkyNoAnim then return end
+            local sz = btn.AbsoluteSize
+            if sz.X <= 0 or sz.Y <= 0 then return end
+            local px = sz.X / 2
+            if input and input.Position then
+                px = math.clamp(input.Position.X - btn.AbsolutePosition.X, 0, sz.X)
+            end
+            local c = Instance.new("Frame")
+            c.AnchorPoint = Vector2.new(0.5, 0.5)
+            c.Position = UDim2.new(0, px, 0.5, 0)
+            c.Size = UDim2.new(0, 0, 0, 0)
+            c.BackgroundColor3 = Color3.new(1, 1, 1)
+            c.BackgroundTransparency = 0.6
+            c.BorderSizePixel = 0
+            c.ZIndex = btn.ZIndex
+            Instance.new("UICorner", c).CornerRadius = UDim.new(0.5, 0)
+            c.Parent = getHolder()
+            local d = math.max(sz.X, sz.Y) * 2.2
+            local tw = SkyTw(c, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Size = UDim2.new(0, d, 0, d), BackgroundTransparency = 1,
+            })
+            tw.Completed:Connect(function() c:Destroy() end)
+            tw:Play()
+        end
+        local function _press(input)
+            if pressed then return end
+            pressed = true
+            if not (baseSize and relTw and relTw.PlaybackState == Enum.PlaybackState.Playing) then
+                baseSize, basePos = btn.Size, btn.Position
+            end
+            if relTw then relTw:Cancel() end
+            local k = 0.94
+            local sz = UDim2.new(baseSize.X.Scale * k, baseSize.X.Offset * k, baseSize.Y.Scale * k, baseSize.Y.Offset * k)
+            local ap = btn.AnchorPoint
+            local pos = UDim2.new(
+                basePos.X.Scale + (baseSize.X.Scale - sz.X.Scale) * (0.5 - ap.X),
+                basePos.X.Offset + (baseSize.X.Offset - sz.X.Offset) * (0.5 - ap.X),
+                basePos.Y.Scale + (baseSize.Y.Scale - sz.Y.Scale) * (0.5 - ap.Y),
+                basePos.Y.Offset + (baseSize.Y.Offset - sz.Y.Offset) * (0.5 - ap.Y))
+            SkyTw(btn, TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = sz, Position = pos }):Play()
         end
         local function _release()
-            SkyTw(btn, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = origSize }):Play()
+            if not pressed then return end
+            pressed = false
+            relTw = SkyTw(btn, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = baseSize, Position = basePos })
+            relTw:Play()
         end
         btn.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                _press()
+                _press(input)
             end
         end)
         btn.InputEnded:Connect(function(input)
@@ -3314,23 +3370,32 @@ local function RunMyOriginalScript()
     -- activeColor: اللون اللي يعتبر "مفعّل" لهذا الزر (لون تابه) بدل ما يكون بنفسجي ثابت دايمًا
     local function _activeGlow(stroke, isActive, activeColor)
         activeColor = activeColor or Color3.fromRGB(170, 0, 255)
+        -- رقم يلغي أي نبض قديم لو تبدّلت الحالة بسرعة
+        local tok = (stroke:GetAttribute("SkyGlowTok") or 0) + 1
+        stroke:SetAttribute("SkyGlowTok", tok)
         if isActive then
-            stroke.Thickness = 3
+            -- يبدأ خافت ويطلع شوي شوي (بدون وميض)، وبعدها يتنفس ببطء
+            stroke.Transparency = 0.85
             task.spawn(function()
-                while stroke and stroke.Parent and stroke.Color == activeColor do
-                    SkyTw(stroke, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-                        Transparency = 0.55
+                SkyTw(stroke, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+                    Thickness = 3, Transparency = 0.15
+                }):Play()
+                task.wait(0.8)
+                while stroke and stroke.Parent and stroke.Color == activeColor and stroke:GetAttribute("SkyGlowTok") == tok do
+                    SkyTw(stroke, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+                        Transparency = 0.5
                     }):Play()
-                    task.wait(0.8)
-                    if not (stroke and stroke.Parent) then break end
-                    SkyTw(stroke, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
-                        Transparency = 0
+                    task.wait(1.2)
+                    if not (stroke and stroke.Parent) or stroke:GetAttribute("SkyGlowTok") ~= tok then break end
+                    SkyTw(stroke, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+                        Transparency = 0.1
                     }):Play()
-                    task.wait(0.8)
+                    task.wait(1.2)
                 end
             end)
         else
             stroke.Transparency = 0
+            SkyTw(stroke, TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {Thickness = 2}):Play()
         end
     end
 
@@ -3464,8 +3529,9 @@ local function RunMyOriginalScript()
         end
     end
 
-    local function MakeDraggable(ui)
+    local function MakeDraggable(ui, dragHandle)
         local UserInputService = game:GetService("UserInputService")
+        dragHandle = dragHandle or ui
         local dragging, dragInput, dragStart, startPos
 
         -- تسجيل موضع النافذة داخل نفس ملف config المستخدم للإعدادات.
@@ -3490,7 +3556,7 @@ local function RunMyOriginalScript()
 
         -- لا يتم تحميل موضع محفوظ؛ 3 ضغطات فقط تعيد النافذة لمكانها الأصلي.
 
-        ui.InputBegan:Connect(function(input)
+        dragHandle.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
                 dragging = true; dragStart = input.Position; startPos = ui.Position
                 input.Changed:Connect(function()
@@ -3507,7 +3573,7 @@ local function RunMyOriginalScript()
                 end)
             end
         end)
-        ui.InputChanged:Connect(function(input)
+        dragHandle.InputChanged:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
                 dragInput = input
             end
@@ -7809,10 +7875,11 @@ BQMCAgEAAAEDBgQDAgEAAAAAAAABAAAAAAAAAAECAwYKBAEAAQICAQEAAAAAAAAAAAAAAAAAAAAAAAAA
     end
 
     SkyLoader.Set(20, "تحميل القوائم...");
-    local function SetToSuperMiniMode()
+    local function SetToSuperMiniMode(skipMenuAnimation)
         if State._MenuTransitionBusy then return end
         State._MenuTransitionBusy = true
         local wasChatOpen = State._chatPageOpen
+        local wasMini = State.IsSuperMini
         local T = MENU_TRANSITION_TIME or 0.22
 
         if not State.IsSuperMini then
@@ -7885,11 +7952,30 @@ BQMCAgEAAAEDBgQDAgEAAAAAAAABAAAAAAAAAAECAwYKBAEAAQICAQEAAAAAAAAAAAAAAAAAAAAAAAAA
         end)
 
         UI.MainFrame.ClipsDescendants = true
-        local move = SkyTw(UI.MainFrame, TweenInfo.new(T, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
-            Size = miniSize, Position = miniPos
-        })
-        move:Play()
-        move.Completed:Wait()
+        if skipMenuAnimation then
+            -- عند فتح الشات لا نحرك القائمة المصغّرة (+)؛ حركة الظهور تكون للوحة الشات فقط.
+            UI.MainFrame.Size = miniSize
+            UI.MainFrame.Position = miniPos
+        elseif wasMini then
+            local move = SkyTw(UI.MainFrame, TweenInfo.new(T, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+                Size = miniSize, Position = miniPos
+            })
+            move:Play()
+            move.Completed:Wait()
+        else
+            -- حركة التصغير المعتادة عند إغلاق القائمة الأساسية.
+            local up = SkyTw(UI.MainFrame, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                Size = miniSize,
+                Position = UDim2.new(miniPos.X.Scale, miniPos.X.Offset, 0, -70)
+            })
+            up:Play()
+            up.Completed:Wait()
+            local drop = SkyTw(UI.MainFrame, TweenInfo.new(0.9, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                Position = miniPos
+            })
+            drop:Play()
+            drop.Completed:Wait()
+        end
         UI.MainFrame.ClipsDescendants = false
         State._MenuTransitionBusy = false
     end
@@ -8028,7 +8114,15 @@ BQMCAgEAAAEDBgQDAgEAAAAAAAABAAAAAAAAAAECAwYKBAEAAQICAQEAAAAAAAAAAAAAAAAAAAAAAAAA
         UI.Page5.ScrollingEnabled = false
         ChatInputBar.Visible = true
         if State._chatPanel and State._chatPanel.Parent then
-            State._chatPanel.Visible = true
+            local pnl = State._chatPanel
+            if not pnl:GetAttribute("Closing") then
+                pnl.Visible = true
+                local home = pnl.Position
+                pnl.Position = home + UDim2.new(0, 0, 0, 110)
+                SkyTw(pnl, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    Position = home
+                }):Play()
+            end
         end
     end)
 
@@ -8059,7 +8153,7 @@ UI.btn5 = CreateTabBtn("💬 الدردشة", 0.8)
 UI.btn6 = CreateTabBtn("❓ السكربت", 1.0)
 UI.btn7 = CreateTabBtn("⚙️ الإعدادات", 1.6)
 UI.btn8 = CreateTabBtn("📝 ملاحظات", 1.4)
-UI.btn11 = CreateTabBtn("🧮 لعبة الرياضيات", 1.2)
+UI.btn11 = CreateTabBtn("🎮 ألعاب", 1.2)
 UI.btn10 = CreateTabBtn("🔗 اختصارات", 1.8)
 UI.btn4 = CreateTabBtn("🎵 الموسيقى", 2.0)
 UI.btn4.Visible = false
@@ -8131,8 +8225,8 @@ UI.TabColors = {
     [2] = Color3.fromRGB(255, 60, 60),  -- تخريب: أحمر
     [3] = Color3.fromRGB(0, 170, 255),  -- مساعدة: أزرق
     [4] = Color3.fromRGB(255, 200, 0),
-    [5] = Color3.fromRGB(0, 255, 150),-- موسيقى: ذهبي
-    [6] = Color3.fromRGB(255, 105, 180), -- السكربت : وردي
+    [5] = Color3.fromRGB(190, 35, 48), -- الشات: أحمر مثل لون إطار الشات المرجعي
+    [6] = Color3.fromRGB(255, 255, 0), -- السكربت : أصفر صريح
     [7] = Color3.fromRGB(200, 200, 210), -- الإعدادات: فضي
     [8] = Color3.fromRGB(35, 120, 220),
     [9] = Color3.fromRGB(170, 0, 255), -- الملف الشخصي 
@@ -8390,6 +8484,446 @@ end)
     UI.Page11 = CreatePage()
     UI.Page11.Visible = false
     UI.Page11.ZIndex = 6
+
+    -- ✨✨ تجميل تاب الألعاب: بطاقة لكل لعبة بلونها + جلوس + حدود تلمع + أزرار لامعة + أنيميشن فتح + ترتيب
+    -- (يشتغل تلقائي على أي لعبة تنضاف داخل Page11، وما يغيّر منطق الألعاب)
+    do
+        local page = UI.Page11
+        local THEME = UI.TabColors[11]
+        local WHITE = Color3.new(1, 1, 1)
+        local BLACK = Color3.new(0, 0, 0)
+
+        -- 🎨 لون خاص لكل لعبة
+        local ACCENTS = {
+            MathCard = THEME,
+            NumberPuzzleSection = Color3.fromRGB(80, 210, 120),
+            HorrorEscapeSection = Color3.fromRGB(235, 70, 70),
+            ZombieSurvivalSection = Color3.fromRGB(130, 225, 60),
+            LaneDefenseSection = Color3.fromRGB(255, 170, 60),
+            CapriceRaceSection = Color3.fromRGB(255, 120, 40),
+            Snake3DSection = Color3.fromRGB(0, 210, 170),
+            ChessSection = Color3.fromRGB(240, 200, 90),
+            XOSection = Color3.fromRGB(70, 160, 255),
+            CarromSection = Color3.fromRGB(190, 110, 255),
+            CardMatchSection = Color3.fromRGB(255, 100, 170),
+            BrickBreakerSection = Color3.fromRGB(60, 220, 255),
+        }
+
+        local styled = setmetatable({}, {__mode = "k"})
+        local rot = {}      -- UIGradient اللي تدور (حدود البطاقات)
+        local cards = {}
+        local gamesCount = 0
+        local countLbl
+
+        local function lighten(c, k) return c:Lerp(WHITE, k) end
+        local function new(class, props, parent)
+            local o = Instance.new(class)
+            for k, v in pairs(props) do o[k] = v end
+            o.Parent = parent
+            return o
+        end
+
+        -- ✨ شريط لمعة يمر على العنصر (يرجّع دالة تشغّله)
+        local function addShine(holder, z)
+            local bar = new("Frame", {
+                Name = "SkyShine", AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(-0.3, 0, 0.5, 0), Size = UDim2.new(0, 44, 2.4, 0),
+                Rotation = 18, BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = z,
+            }, holder)
+            new("UIGradient", {Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.5, 0.78),
+                NumberSequenceKeypoint.new(1, 1),
+            })}, bar)
+            local busy = false
+            return function()
+                if busy or _G.SkyNoAnim then return end
+                busy = true
+                bar.Position = UDim2.new(-0.3, 0, 0.5, 0)
+                local tw = SkyTw(bar, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), {
+                    Position = UDim2.new(1.3, 0, 0.5, 0),
+                })
+                tw.Completed:Connect(function() busy = false end)
+                tw:Play()
+            end
+        end
+
+        -- 💎 طبقة جلوس لامعة فوق العنصر (نص ثاني ما تغطيه، تدرّج خفيف)
+        local function addGloss(obj, radius)
+            local z = obj.ZIndex
+            local fx = new("Frame", {
+                Name = "SkyFx", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+                BorderSizePixel = 0, ClipsDescendants = true, ZIndex = z,
+            }, obj)
+            local gloss = new("Frame", {
+                Name = "SkyGloss", Position = UDim2.new(0, 3, 0, 2), Size = UDim2.new(1, -6, 0.46, 0),
+                BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = z,
+            }, fx)
+            new("UICorner", {CornerRadius = UDim.new(0, radius or 8)}, gloss)
+            new("UIGradient", {Transparency = NumberSequence.new(0.8, 1), Rotation = 90}, gloss)
+            return fx
+        end
+        UI.SkyGamesStyle = {Gloss = addGloss}
+
+        -- 🔘 زر: لمعة + ضغطة + مرور + شريط لمعة عند الضغط
+        local function styleButton(b)
+            if styled[b] then return end
+            styled[b] = true
+            local r = b:FindFirstChildOfClass("UICorner") or new("UICorner", {}, b)
+            r.CornerRadius = UDim.new(0, 10)
+            local st = b:FindFirstChildOfClass("UIStroke")
+            if not st then
+                st = new("UIStroke", {Color = lighten(b.BackgroundColor3, 0.4), Thickness = 1.5}, b)
+            end
+            if st then
+                st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border -- حدود للزر مو للنص
+                st.Thickness = 1.7
+            end
+            local fx = addGloss(b, 8)
+            local shade = new("Frame", {
+                Name = "SkyShade", Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = BLACK,
+                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = b.ZIndex,
+            }, fx)
+            new("UICorner", {CornerRadius = UDim.new(0, 10)}, shade)
+            local shine = addShine(fx, b.ZIndex)
+            b.MouseEnter:Connect(function()
+                shade.BackgroundColor3 = WHITE
+                SkyTw(shade, TweenInfo.new(0.15), {BackgroundTransparency = 0.88}):Play()
+            end)
+            b.MouseLeave:Connect(function()
+                SkyTw(shade, TweenInfo.new(0.2), {BackgroundTransparency = 1}):Play()
+            end)
+            b.MouseButton1Down:Connect(function()
+                shade.BackgroundColor3 = BLACK
+                SkyTw(shade, TweenInfo.new(0.08), {BackgroundTransparency = 0.72}):Play()
+                if st then SkyTw(st, TweenInfo.new(0.08), {Thickness = 2.6}):Play() end
+            end)
+            b.MouseButton1Up:Connect(function()
+                SkyTw(shade, TweenInfo.new(0.18), {BackgroundTransparency = 1}):Play()
+                if st then SkyTw(st, TweenInfo.new(0.18), {Thickness = 1.7}):Play() end
+            end)
+            b.MouseButton1Click:Connect(shine)
+        end
+
+        -- 🧩 قطع لعبة الأرقام: جلوس بس (بدون أحداث)
+        local function styleTile(b)
+            if styled[b] then return end
+            styled[b] = true
+            addGloss(b, 9)
+        end
+
+        -- 🔤 العناوين والوصف داخل البطاقة
+        local function styleLabel(lbl, rec)
+            if styled[lbl] then return end
+            styled[lbl] = true
+            if lbl.Name:match("^Math") and lbl.Name ~= "MathGameTitle" then return end
+            if lbl.TextSize >= 17 then
+                lbl.TextColor3 = WHITE
+                new("UIGradient", {Color = ColorSequence.new(WHITE, lighten(rec.accent, 0.45))}, lbl)
+                new("UIStroke", {
+                    Thickness = 1, Transparency = 0.55, Color = BLACK,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+                }, lbl)
+            elseif lbl.TextSize <= 14 then
+                lbl.TextColor3 = lighten(rec.accent, 0.62)
+            end
+        end
+
+        local handle
+
+        -- 🃏 بطاقة اللعبة
+        local function styleCard(card)
+            if styled[card] then return end
+            local accent = ACCENTS[card.Name] or THEME
+            local rec = {accent = accent, token = 0, animating = false}
+            styled[card] = rec
+            cards[#cards + 1] = card
+            if card.Name ~= "MathCard" then
+                gamesCount = gamesCount + 1
+                if countLbl then countLbl.Text = gamesCount .. " لعبة" end
+            end
+
+            card.BackgroundColor3 = WHITE
+            card.BackgroundTransparency = 0
+            new("UIGradient", {
+                Color = ColorSequence.new(accent:Lerp(Color3.fromRGB(14, 14, 20), 0.78), Color3.fromRGB(16, 16, 22)),
+                Rotation = 90,
+            }, card)
+            local c = card:FindFirstChildOfClass("UICorner") or new("UICorner", {}, card)
+            c.CornerRadius = UDim.new(0, 14)
+
+            -- حدود تلمع وتلف
+            local st = card:FindFirstChildOfClass("UIStroke") or new("UIStroke", {}, card)
+            st.Color = WHITE
+            st.Thickness = 1.8
+            st.Transparency = 0.08
+            local sg = new("UIGradient", {
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, accent),
+                    ColorSequenceKeypoint.new(0.5, lighten(accent, 0.8)),
+                    ColorSequenceKeypoint.new(1, accent),
+                }),
+            }, st)
+            rot[sg] = math.random(0, 359)
+
+            -- شريط ملوّن على الجنب
+            local bar = new("Frame", {
+                Name = "SkyAccentBar", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -3, 0.5, 0),
+                Size = UDim2.new(0, 4, 1, -26), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 8,
+            }, card)
+            new("UICorner", {CornerRadius = UDim.new(1, 0)}, bar)
+            new("UIGradient", {Color = ColorSequence.new(lighten(accent, 0.55), accent), Rotation = 90}, bar)
+
+            local fx = addGloss(card, 12)
+            fx.Name = "SkyCardFx"
+            fx.ZIndex = 7
+            rec.shine = addShine(fx, 7)
+
+            for _, d in ipairs(card:GetDescendants()) do handle(d) end
+        end
+
+        local function cardOf(inst)
+            local cur = inst
+            while cur and cur.Parent do
+                if cur.Parent == page then return cur end
+                cur = cur.Parent
+            end
+            return nil
+        end
+
+        handle = function(d)
+            if not d.Parent then return end
+            local top = cardOf(d)
+            if not top or not top:IsA("Frame") then return end
+            if d == top then
+                if top.Name == "MathCard" or top.Name:match("Section$") then styleCard(top) end
+                return
+            end
+            local rec = styled[top]
+            if type(rec) ~= "table" then return end
+            if d:IsA("TextButton") then
+                if d.Name:match("^PuzzleTile") then styleTile(d) else styleButton(d) end
+            elseif d:IsA("TextLabel") and d.Parent == top then
+                styleLabel(d, rec)
+            end
+        end
+
+        page.DescendantAdded:Connect(function(d) task.defer(handle, d) end)
+
+        -- 📐 ترتيب: مسافات أوسع + عنوان "قائمة الألعاب" بعد بطاقة الرياضيات
+        local ll = page:FindFirstChildOfClass("UIListLayout")
+        if ll then ll.Padding = UDim.new(0, 14) end
+        local header = new("Frame", {
+            Name = "GamesHeader", Size = UDim2.new(1, -24, 0, 34), BackgroundTransparency = 1,
+            BorderSizePixel = 0, LayoutOrder = 99, ZIndex = 7,
+        }, page)
+        local hTitle = new("TextLabel", {
+            BackgroundTransparency = 1, Size = UDim2.new(0.7, 0, 1, -6), Position = UDim2.new(0.3, 0, 0, 0),
+            Font = Enum.Font.Arcade, TextSize = 18, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Right,
+            Text = "🎮 قائمة الألعاب", ZIndex = 8,
+        }, header)
+        new("UIGradient", {Color = ColorSequence.new(WHITE, lighten(THEME, 0.4))}, hTitle)
+        countLbl = new("TextLabel", {
+            BackgroundTransparency = 1, Size = UDim2.new(0.3, 0, 1, -6), Position = UDim2.new(0, 0, 0, 0),
+            Font = Enum.Font.Arcade, TextSize = 13, TextColor3 = lighten(THEME, 0.55),
+            TextXAlignment = Enum.TextXAlignment.Left, Text = gamesCount .. " لعبة", ZIndex = 8,
+        }, header)
+        local line = new("Frame", {
+            AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.new(1, 0, 0, 2),
+            BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 8,
+        }, header)
+        new("UICorner", {CornerRadius = UDim.new(1, 0)}, line)
+        new("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, THEME),
+                ColorSequenceKeypoint.new(0.5, lighten(THEME, 0.7)),
+                ColorSequenceKeypoint.new(1, THEME),
+            }),
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.5, 0),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+        }, line)
+
+        -- 🎬 أنيميشن فتح التاب: البطاقات تنفتح واحدة ورا الثانية
+        local function finish(card)
+            local rec = styled[card]
+            if type(rec) == "table" and rec.animating then
+                rec.animating = false
+                rec.token = rec.token + 1
+                if rec.tween then pcall(function() rec.tween:Cancel() end) end
+                card.Size = rec.target
+                card.ClipsDescendants = rec.clip
+            end
+        end
+        local function enterAll()
+            if _G.SkyNoAnim then return end
+            local list = {}
+            for _, c in ipairs(cards) do
+                if c.Parent then list[#list + 1] = c end
+            end
+            table.sort(list, function(x, y) return x.LayoutOrder < y.LayoutOrder end)
+            -- بدون تحريك أحجام: بس لمعة تمر على البطاقات واحدة ورا الثانية
+            for i, card in ipairs(list) do
+                local rec = styled[card]
+                task.delay(0.1 + (i - 1) * 0.07, function()
+                    if card.Parent and page.Visible and rec and rec.shine then rec.shine() end
+                end)
+            end
+        end
+        page:GetPropertyChangedSignal("Visible"):Connect(function()
+            if page.Visible then
+                enterAll()
+            else
+                for _, c in ipairs(cards) do finish(c) end
+            end
+        end)
+
+        -- 🎛️ قوائم الألعاب (الشاشات الكاملة): نفس اللمعة + ضغطة + ظهور ناعم للأزرار
+        local overlayN = 0
+        local function popIn(b)
+            if _G.SkyNoAnim then return end
+            overlayN = (overlayN + 1) % 6
+            local bg, tx = b.BackgroundTransparency, b.TextTransparency
+            local fx = b:FindFirstChild("SkyFx")
+            b.BackgroundTransparency = 1
+            b.TextTransparency = 1
+            if fx then fx.Visible = false end
+            task.delay(overlayN * 0.06, function()
+                if not b.Parent then return end
+                if fx then fx.Visible = true end
+                SkyTw(b, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                    BackgroundTransparency = bg, TextTransparency = tx,
+                }):Play()
+            end)
+        end
+        pcall(function()
+            ScreenGui.DescendantAdded:Connect(function(d)
+                if not d:IsA("TextButton") then return end
+                task.delay(0.15, function()
+                    if styled[d] or not d.Parent or d:IsDescendantOf(page) then return end
+                    if d.ZIndex < 9000 or d.Text == "" then return end
+                    local u = d:FindFirstChildOfClass("UICorner")
+                    if u and u.CornerRadius.Scale >= 0.3 then return end
+                    local w = d.Size.X.Offset > 0 and d.Size.X.Offset or d.AbsoluteSize.X
+                    local h = d.Size.Y.Offset > 0 and d.Size.Y.Offset or d.AbsoluteSize.Y
+                    if w < 70 or h < 28 or h > 66 then return end
+                    styleButton(d)
+                    popIn(d)
+                end)
+            end)
+        end)
+
+        -- 🔘 نفس لمعة الألعاب على التابات وأزرار المميزات (نسخة خفيفة: جلوس + لمعة عند الضغط،
+        -- وما نلمس حدودها وحركاتها الأصلية)
+        local function styleButtonLite(b)
+            if styled[b] then return end
+            styled[b] = true
+            local u = b:FindFirstChildOfClass("UICorner")
+            local rad = (u and u.CornerRadius.Offset > 0) and u.CornerRadius.Offset or 8
+            local fx = addGloss(b, math.max(rad - 1, 4))
+            local shine
+            b.MouseButton1Click:Connect(function()
+                if _G.SkyNoAnim then return end
+                if not shine then shine = addShine(fx, b.ZIndex) end
+                shine()
+            end)
+        end
+        UI.SkyLiteBtn = styleButtonLite
+        local function liteCandidate(d)
+            if styled[d] or not d.Parent or not d:IsA("TextButton") then return end
+            if d:IsDescendantOf(page) or d:IsDescendantOf(UI.Page8) then return end
+            if d:IsDescendantOf(UI.Page5) and d:FindFirstAncestor("MsgRow") then return end
+            if d.Text == "" or d.BackgroundTransparency > 0.5 then return end
+            local u = d:FindFirstChildOfClass("UICorner")
+            if u and u.CornerRadius.Scale >= 0.3 then return end
+            local w, h = d.AbsoluteSize.X, d.AbsoluteSize.Y
+            if w > 0 and h > 0 and (w < 50 or h < 22 or h > 70) then return end
+            styleButtonLite(d)
+        end
+        pcall(function()
+            for _, root in ipairs({UI.TabBar, UI.Pages}) do
+                for _, d in ipairs(root:GetDescendants()) do liteCandidate(d) end
+                root.DescendantAdded:Connect(function(d)
+                    if d:IsA("TextButton") then task.delay(0.2, liteCandidate, d) end
+                end)
+            end
+        end)
+
+        -- 😈 صفوف تاب التخريب: خلفية متدرجة بلون التاب + شريط جنب + جلوس
+        local function styleRow(f, accent)
+            if styled[f] then return end
+            styled[f] = true
+            f.BackgroundColor3 = WHITE
+            new("UIGradient", {
+                Color = ColorSequence.new(accent:Lerp(Color3.fromRGB(14, 14, 18), 0.82), Color3.fromRGB(20, 20, 25)),
+                Rotation = 0,
+            }, f)
+            local c = f:FindFirstChildOfClass("UICorner")
+            if c then c.CornerRadius = UDim.new(0, 12) end
+            local bar = new("Frame", {
+                Name = "SkyRowBar", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0),
+                Size = UDim2.new(0, 3, 1, -22), BackgroundColor3 = accent, BorderSizePixel = 0, ZIndex = f.ZIndex + 1,
+            }, f)
+            new("UICorner", {CornerRadius = UDim.new(1, 0)}, bar)
+            addGloss(f, 11)
+        end
+        -- 🎨 كل تاب له لون صفوفه: المميزات/التخريب/المساعدة/السكربت/الإعدادات
+        local function rowAccent(parent)
+            if parent == UI.TrollControls then return UI.TabColors[2], true end
+            if parent == UI.Page1 then return UI.TabColors[1] end
+            if parent == UI.Page3 then return UI.TabColors[3] end
+            if parent == UI.Page6 then return UI.TabColors[6] end
+            if parent == UI.Page7 then return UI.TabColors[7] end
+            return nil
+        end
+        pcall(function()
+            UI.Pages.DescendantAdded:Connect(function(d)
+                if not d:IsA("Frame") then return end
+                task.delay(0.1, function()
+                    if styled[d] or not d.Parent then return end
+                    local acc, loose = rowAccent(d.Parent)
+                    if not acc or not d:FindFirstChildOfClass("UICorner") then return end
+                    local sz = d.Size
+                    if loose then
+                        if sz.Y.Offset < 40 then return end
+                    elseif not (sz.Y.Offset == 65 and sz.X.Offset == -10) then
+                        return
+                    end
+                    styleRow(d, acc)
+                end)
+            end)
+        end)
+        -- 🎯 نفس ضغطة الأزرار الجديدة على أزرار التابات
+        pcall(function()
+            if type(_pressFeedback) ~= "function" then return end
+            for _, d in ipairs(UI.TabBar:GetDescendants()) do
+                if d:IsA("TextButton") then _pressFeedback(d) end
+            end
+        end)
+
+        -- 🌈 حدود البطاقات تدور + لمعة عشوائية كل كم ثانية (تشتغل بس والتاب مفتوح)
+        task.spawn(function()
+            local t, n = 0, 0
+            while page and page.Parent do
+                task.wait(0.05)
+                if page.Visible and not _G.SkyNoAnim then
+                    t = (t + 4) % 360
+                    for g, ph in pairs(rot) do
+                        if g.Parent then g.Rotation = (t + ph) % 360 else rot[g] = nil end
+                    end
+                    n = n + 1
+                    if n % 70 == 0 and #cards > 0 then
+                        local c = cards[math.random(#cards)]
+                        local rec = styled[c]
+                        if rec and c.Parent and not rec.animating then rec.shine() end
+                    end
+                end
+            end
+        end)
+    end
+
 
     -- 🔗 محتوى تاب الاختصارات: حقل صغير لاختيار زر لوحة المفاتيح.
     SkyLoader.Set(21, "تحميل القوائم...");
@@ -9321,70 +9855,123 @@ dP7xrb0TUdQN/HmeTt/EfauWb7sf0rc0P/j/AI/w/pQJH6n/ALBOnafrvxItoNcgjvEF8PlnUSDgccMD
             bindMathDeathEffect(character)
         end)
 
+        -- 🎴 بطاقة الرياضيات: كل العناصر داخل بطاقة وحدة مرتبة (عنوان + سؤال + 3 أزرار بصف + رسالة + نقاط)
+        local ACC = UI.TabColors[11]
+        local mathCard = Instance.new("Frame")
+        mathCard.Name = "MathCard"
+        mathCard.Size = UDim2.new(1, -24, 0, 280)
+        mathCard.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        mathCard.BorderSizePixel = 0
+        mathCard.LayoutOrder = 1
+        mathCard.ZIndex = 7
+        mathCard.Parent = UI.Page11
+        Instance.new("UICorner", mathCard).CornerRadius = UDim.new(0, 14)
+        local mathCardStroke = Instance.new("UIStroke", mathCard)
+        mathCardStroke.Color = ACC
+        mathCardStroke.Thickness = 1.3
+
         local gameTitle = Instance.new("TextLabel")
         gameTitle.Name = "MathGameTitle"
-        gameTitle.Size = UDim2.new(1, -16, 0, 38)
-        gameTitle.Position = UDim2.new(0, 8, 0, 18)
+        gameTitle.Size = UDim2.new(1, -30, 0, 32)
+        gameTitle.Position = UDim2.new(0, 15, 0, 10)
         gameTitle.BackgroundTransparency = 1
         gameTitle.Text = "🧮 تحدي الرياضيات"
         gameTitle.TextColor3 = Color3.fromRGB(220, 255, 240)
         gameTitle.Font = Enum.Font.Arcade
-        gameTitle.TextSize = 20
+        gameTitle.TextSize = 21
         gameTitle.TextWrapped = true
-        gameTitle.ZIndex = 7
-        gameTitle.Parent = UI.Page11
+        gameTitle.ZIndex = 8
+        gameTitle.Parent = mathCard
 
         local questionLabel = Instance.new("TextLabel")
         questionLabel.Name = "MathQuestion"
-        questionLabel.Size = UDim2.new(1, -24, 0, 70)
-        questionLabel.Position = UDim2.new(0, 12, 0, 72)
-        questionLabel.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        questionLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+        questionLabel.Size = UDim2.new(1, -44, 0, 76)
+        questionLabel.Position = UDim2.new(0.5, 0, 0, 90)
+        questionLabel.BackgroundColor3 = Color3.fromRGB(20, 24, 32)
         questionLabel.TextColor3 = Color3.new(1, 1, 1)
         questionLabel.Font = Enum.Font.Arcade
-        questionLabel.TextSize = 25
+        questionLabel.TextSize = 32
         questionLabel.Text = "استعد..."
-        questionLabel.ZIndex = 7
-        questionLabel.Parent = UI.Page11
-        Instance.new("UICorner", questionLabel).CornerRadius = UDim.new(0, 10)
+        questionLabel.ZIndex = 8
+        questionLabel.Parent = mathCard
+        Instance.new("UICorner", questionLabel).CornerRadius = UDim.new(0, 14)
+        local qStroke = Instance.new("UIStroke", questionLabel)
+        qStroke.Color = ACC
+        qStroke.Thickness = 1.6
+        qStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        qStroke.Transparency = 0.2
+        local qScale = Instance.new("UIScale", questionLabel)
+        if UI.SkyGamesStyle then pcall(UI.SkyGamesStyle.Gloss, questionLabel, 12) end
 
         local feedback = Instance.new("TextLabel")
         feedback.Name = "MathFeedback"
-        feedback.Size = UDim2.new(1, -24, 0, 32)
-        feedback.Position = UDim2.new(0, 12, 0, 315)
+        feedback.Size = UDim2.new(1, -30, 0, 26)
+        feedback.Position = UDim2.new(0, 15, 0, 206)
         feedback.BackgroundTransparency = 1
         feedback.TextColor3 = Color3.fromRGB(220, 255, 240)
         feedback.Font = Enum.Font.Arcade
-        feedback.TextSize = 14
+        feedback.TextSize = 15
         feedback.Text = "اختر الناتج الصحيح"
-        feedback.ZIndex = 7
-        feedback.Parent = UI.Page11
+        feedback.ZIndex = 8
+        feedback.Parent = mathCard
 
         local scoreLabel = Instance.new("TextLabel")
         scoreLabel.Name = "MathScore"
-        scoreLabel.Size = UDim2.new(1, -24, 0, 28)
-        scoreLabel.Position = UDim2.new(0, 12, 0, 350)
+        scoreLabel.Size = UDim2.new(1, -30, 0, 26)
+        scoreLabel.Position = UDim2.new(0, 15, 0, 240)
         scoreLabel.BackgroundTransparency = 1
         scoreLabel.TextColor3 = Color3.fromRGB(170, 220, 255)
         scoreLabel.Font = Enum.Font.Arcade
         scoreLabel.TextSize = 13
-        scoreLabel.Text = "النقاط: 0"
-        scoreLabel.ZIndex = 7
-        scoreLabel.Parent = UI.Page11
+        scoreLabel.Text = "⭐ النقاط: 0   🔥 تتابع: 0   🏆 أفضل: 0"
+        scoreLabel.ZIndex = 8
+        scoreLabel.Parent = mathCard
 
         local score, answer, locked = 0, 0, false
+        local streak, bestStreak = 0, 0
         local choices = {}
+        local CHOICE_BASE = Color3.fromRGB(34, 58, 50)
+        local CHOICE_OK = Color3.fromRGB(45, 165, 95)
+        local CHOICE_BAD = Color3.fromRGB(190, 60, 60)
+
+        local function updateScore()
+            scoreLabel.Text = "⭐ النقاط: " .. score .. "   🔥 تتابع: " .. streak .. "   🏆 أفضل: " .. bestStreak
+        end
+
+        local function shake(obj)
+            task.spawn(function()
+                local base = obj.Position
+                for _, dx in ipairs({8, -8, 6, -6, 3, 0}) do
+                    obj.Position = UDim2.new(base.X.Scale, base.X.Offset + dx, base.Y.Scale, base.Y.Offset)
+                    task.wait(0.04)
+                end
+                obj.Position = base
+            end)
+        end
+
         local function newMathQuestion()
             locked = false
-            local a, b = math.random(2, 12), math.random(2, 12)
+            -- الأرقام تكبر شوي كل ما زادت نقاطك
+            local hi = math.min(12 + math.floor(score / 5) * 3, 30)
             local op = math.random(1, 3)
-            local symbol
-            if op == 1 then symbol = "+"; answer = a + b
-            elseif op == 2 then
-                if a < b then a, b = b, a end
-                symbol = "-"; answer = a - b
-            else symbol = "×"; answer = a * b end
+            local a, b, symbol
+            if op == 3 then
+                local mhi = math.min(hi, 15)
+                a, b = math.random(2, mhi), math.random(2, mhi)
+                symbol = "×"; answer = a * b
+            else
+                a, b = math.random(2, hi), math.random(2, hi)
+                if op == 1 then
+                    symbol = "+"; answer = a + b
+                else
+                    if a < b then a, b = b, a end
+                    symbol = "-"; answer = a - b
+                end
+            end
             questionLabel.Text = tostring(a) .. " " .. symbol .. " " .. tostring(b) .. " = ؟"
             feedback.Text = "اختر الناتج الصحيح"
+            feedback.TextColor3 = Color3.fromRGB(220, 255, 240)
             local values = {answer}
             while #values < 3 do
                 local candidate = answer + math.random(-10, 10)
@@ -9400,46 +9987,67 @@ dP7xrb0TUdQN/HmeTt/EfauWb7sf0rc0P/j/AI/w/pQJH6n/ALBOnafrvxItoNcgjvEF8PlnUSDgccMD
                 local j = math.random(i)
                 values[i], values[j] = values[j], values[i]
             end
-            for i, button in ipairs(choices) do button.Text = tostring(values[i]) end
+            for i, button in ipairs(choices) do
+                button.Text = tostring(values[i])
+                button.BackgroundColor3 = CHOICE_BASE
+            end
+            -- حركة ظهور السؤال
+            qScale.Scale = 0.8
+            SkyTw(qScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
         end
 
         for i = 1, 3 do
             local choice = Instance.new("TextButton")
             choice.Name = "MathChoice" .. i
-            -- ثلاثة خيارات في صف واحد: يسار، وسط، يمين.
-            choice.Size = UDim2.new(0.30, 0, 0, 54)
-            choice.Position = UDim2.new(0.03 + (i - 1) * 0.335, 0, 0, 175)
-            choice.BackgroundColor3 = Color3.fromRGB(30, 45, 40)
+            -- ثلاثة خيارات بصف واحد: يسار، وسط، يمين.
+            choice.Size = UDim2.new(0.28, 0, 0, 58)
+            choice.AnchorPoint = Vector2.new(0.5, 0)
+            choice.Position = UDim2.new(0.5 + (i - 2) * 0.31, 0, 0, 140)
+            choice.BackgroundColor3 = CHOICE_BASE
+            choice.AutoButtonColor = false
+            choice.BorderSizePixel = 0
             choice.TextColor3 = Color3.new(1, 1, 1)
             choice.Font = Enum.Font.Arcade
-            choice.TextSize = 21
+            choice.TextSize = 26
             choice.Text = "0"
-            choice.ZIndex = 8
-            choice.Parent = UI.Page11
-            Instance.new("UICorner", choice).CornerRadius = UDim.new(0, 9)
+            choice.ZIndex = 9
+            choice.Parent = mathCard
+            Instance.new("UICorner", choice).CornerRadius = UDim.new(0, 12)
             local outline = Instance.new("UIStroke", choice)
-            outline.Color = UI.TabColors[11]
-            outline.Thickness = 1.3
+            outline.Color = ACC
+            outline.Thickness = 1.7
+            outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
             table.insert(choices, choice)
             choice.MouseButton1Click:Connect(function()
                 if locked then return end
                 locked = true
                 if tonumber(choice.Text) == answer then
                     score = score + 1
+                    streak = streak + 1
+                    if streak > bestStreak then bestStreak = streak end
                     -- صوت عند كل نقطة جديدة.
                     pcall(function()
                         mathPointSound:Stop()
                         mathPointSound.TimePosition = 0
                         mathPointSound:Play()
                     end)
-                    feedback.Text = "إجابة صحيحة! ممتاز 🎉"
+                    feedback.Text = (streak >= 3) and ("إجابة صحيحة! 🔥 تتابع x" .. streak) or "إجابة صحيحة! ممتاز 🎉"
                     feedback.TextColor3 = Color3.fromRGB(80, 230, 130)
+                    SkyTw(choice, TweenInfo.new(0.2), {BackgroundColor3 = CHOICE_OK}):Play()
                 else
+                    streak = 0
                     feedback.Text = "مو صحيح، الناتج: " .. tostring(answer)
                     feedback.TextColor3 = Color3.fromRGB(255, 110, 110)
+                    SkyTw(choice, TweenInfo.new(0.2), {BackgroundColor3 = CHOICE_BAD}):Play()
+                    for _, other in ipairs(choices) do
+                        if tonumber(other.Text) == answer then
+                            SkyTw(other, TweenInfo.new(0.2), {BackgroundColor3 = CHOICE_OK}):Play()
+                        end
+                    end
+                    shake(choice)
                     showMathWrongImage()
                 end
-                scoreLabel.Text = "النقاط: " .. tostring(score)
+                updateScore()
                 task.delay(0.9, newMathQuestion)
             end)
         end
@@ -22542,3 +23150,1484 @@ AADg4ODg4ODg4O
             {id = "ocean", name = "المحيط", rarity = 1, price = 50, shape = "ball", head = rgb(100, 210, 255), tail = rgb(30, 70, 170)},
             {id = "bee", name = "النحلة", rarity = 2, price = 110, shape = "ball", stripe = {rgb(255, 210, 50), rgb(35, 35, 40)},
                 head = rgb(255, 210, 50), tail = rgb(35, 35, 40), acc = antennaAcc(rgb(40, 40, 45), rgb(255, 210, 50))},
+            {id = "robot", name = "الروبوت", rarity = 2, price = 170, shape = "block", mat = Enum.Material.Metal, stripe = {rgb(160, 175, 195), rgb(70, 200, 255)},
+                head = rgb(160, 175, 195), tail = rgb(70, 200, 255), acc = antennaAcc(rgb(120, 130, 150), rgb(70, 230, 255)), trail = rgb(70, 220, 255)},
+            {id = "lava", name = "الحمم", rarity = 3, price = 240, shape = "ball", mat = Enum.Material.Neon, head = rgb(255, 205, 70), tail = rgb(220, 40, 20),
+                acc = hornsAcc(rgb(60, 20, 20)), trail = rgb(255, 120, 30)},
+            {id = "ice", name = "الجليد", rarity = 3, price = 300, shape = "ball", mat = Enum.Material.Ice, head = rgb(235, 250, 255), tail = rgb(90, 170, 240), trail = rgb(170, 230, 255)},
+            {id = "rainbow", name = "قوس قزح", rarity = 3, price = 400, shape = "ball", mat = Enum.Material.Neon, rainbow = true,
+                head = rgb(255, 120, 200), tail = rgb(120, 200, 255), trail = rgb(255, 255, 255)},
+            {id = "galaxy", name = "المجرة", rarity = 4, price = 600, shape = "diamond", mat = Enum.Material.Neon, stripe = {rgb(150, 80, 255), rgb(60, 120, 255)},
+                head = rgb(150, 80, 255), tail = rgb(60, 120, 255), trail = rgb(190, 150, 255)},
+            {id = "king", name = "الملك الذهبي", rarity = 4, price = 800, shape = "ball", mat = Enum.Material.Neon, head = rgb(255, 225, 90), tail = rgb(235, 140, 30),
+                acc = crownAcc(), trail = rgb(255, 215, 80)},
+        }
+        local SKIN_BY_ID = {}
+        for _, sk in ipairs(SKINS) do SKIN_BY_ID[sk.id] = sk end
+        local SHAPE_ICON = {ball = "⚪", block = "⬛", diamond = "◆"}
+
+        -- 💾 الحفظ الدائم (عملات، مشتريات، أفضل نتيجة)
+        local uid = (Players.LocalPlayer and Players.LocalPlayer.UserId) or "local"
+        local SAVE_FILE = "SkyConfig/Snake3DData_" .. tostring(uid) .. ".json"
+        -- 👑 أدوات الأدمن الخاصة بصاحب السكربت
+        local adminImmortal = false
+        local adminInfiniteMoney = false
+        local adminSavedCoins = nil
+        local data = {coins = 0, owned = {classic = true}, features = {magnet = false, emptyMap = false}, equipped = "classic", best = {walls = 0, wrap = 0}, apples = 0, games = 0, wrap = false}
+        local function loadData()
+            pcall(function()
+                if readfile and isfile and isfile(SAVE_FILE) then
+                    local d = HttpService:JSONDecode(readfile(SAVE_FILE))
+                    if type(d) == "table" then
+                        data.coins = math.max(0, math.floor(tonumber(d.coins) or 0))
+                        data.apples = math.max(0, math.floor(tonumber(d.apples) or 0))
+                        data.games = math.max(0, math.floor(tonumber(d.games) or 0))
+                        data.wrap = (d.wrap == true)
+                        if type(d.features) == "table" then
+                            data.features = {
+                                magnet = (d.features.magnet == true),
+                                emptyMap = (d.features.emptyMap == true)
+                            }
+                        end
+                        if type(d.owned) == "table" then
+                            for k, v in pairs(d.owned) do
+                                if v == true and SKIN_BY_ID[k] then data.owned[k] = true end
+                            end
+                        end
+                        if type(d.best) == "table" then
+                            data.best.walls = math.max(0, math.floor(tonumber(d.best.walls) or 0))
+                            data.best.wrap = math.max(0, math.floor(tonumber(d.best.wrap) or 0))
+                        end
+                        if type(d.equipped) == "string" and SKIN_BY_ID[d.equipped] and data.owned[d.equipped] then
+                            data.equipped = d.equipped
+                        end
+                    end
+                end
+            end)
+        end
+        local function saveData()
+            pcall(function()
+                if makefolder and isfolder then
+                    if not isfolder("SkyConfig") then makefolder("SkyConfig") end
+                end
+                if writefile then
+                    data.updatedAt = os.time()
+                    if adminInfiniteMoney then
+                        local saved = {}
+                        for k, v in pairs(data) do saved[k] = v end
+                        saved.coins = math.max(0, tonumber(adminSavedCoins) or 0)
+                        writefile(SAVE_FILE, HttpService:JSONEncode(saved))
+                    else
+                        writefile(SAVE_FILE, HttpService:JSONEncode(data))
+                    end
+                end
+            end)
+        end
+        loadData()
+        local wrapMode = data.wrap
+
+        -- القسم داخل تاب الألعاب
+        local section = Instance.new("Frame")
+        section.Name = "Snake3DSection"
+        section.Size = UDim2.new(1, -24, 0, 100)
+        section.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+        section.BorderSizePixel = 0
+        section.LayoutOrder = 105
+        section.ZIndex = 7
+        section.Parent = UI.Page11
+        Instance.new("UICorner", section).CornerRadius = UDim.new(0, 10)
+        local sStroke = Instance.new("UIStroke", section)
+        sStroke.Color = THEME
+        sStroke.Thickness = 1.3
+        sStroke.Transparency = 0.35
+
+        local sTitle = Instance.new("TextLabel")
+        sTitle.BackgroundTransparency = 1
+        sTitle.Size = UDim2.new(1, -20, 0, 26)
+        sTitle.Position = UDim2.new(0, 10, 0, 8)
+        sTitle.Font = Enum.Font.Arcade
+        sTitle.TextSize = 18
+        sTitle.TextColor3 = Color3.fromRGB(235, 235, 245)
+        sTitle.TextXAlignment = Enum.TextXAlignment.Right
+        sTitle.Text = "🐍 ثعبان 3D"
+        sTitle.ZIndex = 8
+        sTitle.Parent = section
+
+        local sDesc = Instance.new("TextLabel")
+        sDesc.BackgroundTransparency = 1
+        sDesc.Size = UDim2.new(1, -20, 0, 20)
+        sDesc.Position = UDim2.new(0, 10, 0, 36)
+        sDesc.Font = Enum.Font.Arcade
+        sDesc.TextSize = 12
+        sDesc.TextColor3 = Color3.fromRGB(190, 190, 200)
+        sDesc.TextXAlignment = Enum.TextXAlignment.Right
+        sDesc.Text = "لوبي، متجر أشكال للدودة، شنطة، عملات من اللعب، ومستويات"
+        sDesc.ZIndex = 8
+        sDesc.Parent = section
+
+        local startBtn = Instance.new("TextButton")
+        startBtn.Size = UDim2.new(1, -20, 0, 36)
+        startBtn.AnchorPoint = Vector2.new(0.5, 1)
+        startBtn.Position = UDim2.new(0.5, 0, 1, -10)
+        startBtn.BackgroundColor3 = Color3.fromRGB(40, 150, 80)
+        startBtn.BorderSizePixel = 0
+        startBtn.AutoButtonColor = false
+        startBtn.Font = Enum.Font.Arcade
+        startBtn.TextSize = 16
+        startBtn.TextColor3 = Color3.new(1, 1, 1)
+        startBtn.Text = "🐍 ادخل اللوبي"
+        startBtn.ZIndex = 9
+        startBtn.Parent = section
+        Instance.new("UICorner", startBtn).CornerRadius = UDim.new(0, 8)
+
+        local activeGame -- دالة إغلاق اللعبة الشغالة
+
+        SkyLoader.Set(51, "تحميل الألعاب...");
+        local function launch()
+            if activeGame then activeGame() end
+
+            local connections = {}
+            local running, cleaned = true, false
+            local bankRunFn = nil
+            local overlay = Instance.new("Frame")
+            overlay.Name = "Snake3DGame"
+            overlay.Size = UDim2.new(1, 0, 1, 0)
+            overlay.BackgroundColor3 = Color3.fromRGB(12, 16, 30)
+            overlay.BorderSizePixel = 0
+            overlay.Active = true
+            overlay.ClipsDescendants = true
+            overlay.ZIndex = Z
+            overlay.Parent = ScreenGui
+
+            local function cleanup()
+                if cleaned then return end
+                cleaned = true
+                running = false
+                if bankRunFn then pcall(bankRunFn) end
+                for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+                connections = {}
+                pcall(function() if _G.SkyGameAudio then _G.SkyGameAudio.End("snake") end end)
+                if overlay then pcall(function() overlay:Destroy() end) end
+                if activeGame == cleanup then activeGame = nil end
+            end
+            activeGame = cleanup
+
+            local exitBtn = Instance.new("TextButton")
+            exitBtn.Size = UDim2.new(0, 96, 0, 32)
+            exitBtn.AnchorPoint = Vector2.new(1, 0)
+            exitBtn.Position = UDim2.new(1, -12, 0, 10)
+            exitBtn.BackgroundColor3 = Color3.fromRGB(120, 40, 40)
+            exitBtn.BorderSizePixel = 0
+            exitBtn.AutoButtonColor = false
+            exitBtn.Font = Enum.Font.Arcade
+            exitBtn.TextSize = 15
+            exitBtn.TextColor3 = Color3.new(1, 1, 1)
+            exitBtn.Text = "✖ خروج"
+            exitBtn.ZIndex = Z + 12
+            exitBtn.Parent = overlay
+            Instance.new("UICorner", exitBtn).CornerRadius = UDim.new(0, 8)
+            exitBtn.Activated:Connect(cleanup)
+
+            local okRun, errRun = pcall(function()
+                -- 🎬 المشهد ثلاثي الأبعاد
+                local view3d = Instance.new("ViewportFrame")
+                view3d.Name = "Snake3D"
+                view3d.Size = UDim2.new(1, 0, 1, 0)
+                view3d.BackgroundColor3 = Color3.fromRGB(12, 16, 30)
+                view3d.BorderSizePixel = 0
+                view3d.Active = false
+                view3d.ZIndex = Z + 1
+                view3d.Ambient = Color3.fromRGB(150, 155, 185)
+                view3d.LightColor = Color3.fromRGB(200, 205, 255)
+                view3d.LightDirection = Vector3.new(-0.4, -1, -0.5)
+                view3d.Parent = overlay
+                local cam3d = Instance.new("Camera")
+                cam3d.FieldOfView = 55
+                cam3d.Parent = view3d
+                view3d.CurrentCamera = cam3d
+                local scene = Instance.new("Folder")
+                scene.Name = "Scene"
+                scene.Parent = view3d
+
+                local function mk(size, color, cf, mat, shape, transp)
+                    local p = Instance.new("Part")
+                    p.Anchored = true
+                    p.CanCollide = false
+                    p.CastShadow = false
+                    p.Size = size
+                    p.Color = color
+                    p.Material = mat or Enum.Material.SmoothPlastic
+                    if shape then p.Shape = shape end
+                    if transp then p.Transparency = transp end
+                    p.CFrame = cf
+                    p.Parent = scene
+                    return p
+                end
+                local function wp(gx, gz) return Vector3.new((gx - HALFN) * CELL, 0, (gz - HALFN) * CELL) end
+                local FAR = CFrame.new(0, 100, 0)
+
+                -- 🟩 الأرضية (رقعة شطرنج) والحدود
+                local BOARD = N * CELL
+                mk(Vector3.new(BOARD + 80, 1, BOARD + 80), Color3.fromRGB(10, 14, 26), CFrame.new(0, -1.3, 0))
+                mk(Vector3.new(BOARD, 0.6, BOARD), Color3.fromRGB(38, 74, 58), CFrame.new(0, -0.3, 0))
+                for gx = 0, N - 1 do
+                    for gz = 0, N - 1 do
+                        if (gx + gz) % 2 == 0 then
+                            local p = wp(gx, gz)
+                            mk(Vector3.new(CELL, 0.12, CELL), Color3.fromRGB(30, 62, 48), CFrame.new(p.X, 0.02, p.Z))
+                        end
+                    end
+                end
+                local edgeParts = {}
+                local EH = 1.6
+                local half = BOARD / 2
+                edgeParts[1] = mk(Vector3.new(BOARD + 2, EH, 1), Color3.fromRGB(150, 50, 60), CFrame.new(0, EH / 2, -half - 0.5))
+                edgeParts[2] = mk(Vector3.new(BOARD + 2, EH, 1), Color3.fromRGB(150, 50, 60), CFrame.new(0, EH / 2, half + 0.5))
+                edgeParts[3] = mk(Vector3.new(1, EH, BOARD), Color3.fromRGB(150, 50, 60), CFrame.new(-half - 0.5, EH / 2, 0))
+                edgeParts[4] = mk(Vector3.new(1, EH, BOARD), Color3.fromRGB(150, 50, 60), CFrame.new(half + 0.5, EH / 2, 0))
+                local function styleEdges()
+                    for _, e in ipairs(edgeParts) do
+                        if wrapMode then
+                            e.Color = Color3.fromRGB(70, 220, 255)
+                            e.Material = Enum.Material.Neon
+                            e.Transparency = 0.55
+                        else
+                            e.Color = Color3.fromRGB(150, 50, 60)
+                            e.Material = Enum.Material.SmoothPlastic
+                            e.Transparency = 0
+                        end
+                    end
+                end
+                styleEdges()
+
+                -- 🎮 حالة اللعبة
+                local state = "lobby" -- lobby / shop / bag / count / play / paused / dead
+                local cells, old = {}, {}
+                local dir, dirQ = {1, 0}, {}
+                local face = Vector3.new(1, 0, 0)
+                local food, golden = nil, nil
+                local goldenT = 0
+                local rocks, rockSet = {}, {}
+                local foods, score, level, pending = 0, 0, 1, 0
+                local runCoins, runApples, runActive = 0, 0, false
+                local adminButton, adminPanel
+                local adminOpen = false
+                -- 🧲 مميزات المعدات
+                local magnetEnabled = false
+                local magnetActiveUntil, magnetReadyAt = 0, 0
+                local emptyMapEnabled = false
+                local emptyMapActiveUntil, emptyMapReadyAt = 0, 0
+                local markEmptyMapRescue
+                local FEATURE_PRICES = {magnet = 235, emptyMap = 300}
+                local acc, tickDt = 0, 0.17
+                local countStart = 0
+                local clock0 = os.clock()
+                local shake, flash, bannerT = 0, 0, 0
+                local deadAt = 0
+                local deadRed = false
+                local trailT = 0
+
+                local function levelDt(l) return math.max(0.075, 0.17 - (l - 1) * 0.011) end
+                local function key(x, z) return x * 100 + z end
+                local function modeKey() return wrapMode and "wrap" or "walls" end
+
+                -- 🐍 أجزاء الثعبان (تتغير حسب الشكل المجهّز / المعاين)
+                local curSkin = SKIN_BY_ID[data.equipped] or SKINS[1]
+                local bodyBalls, joints, accParts = {}, {}, {}
+                local head = mk(Vector3.new(3, 3, 3), Color3.fromRGB(110, 255, 130), FAR, nil, BALL)
+                local eyeL = mk(Vector3.new(0.95, 0.95, 0.95), Color3.new(1, 1, 1), FAR, nil, BALL)
+                local eyeR = mk(Vector3.new(0.95, 0.95, 0.95), Color3.new(1, 1, 1), FAR, nil, BALL)
+                local pupL = mk(Vector3.new(0.5, 0.5, 0.5), Color3.new(0, 0, 0), FAR, nil, BALL)
+                local pupR = mk(Vector3.new(0.5, 0.5, 0.5), Color3.new(0, 0, 0), FAR, nil, BALL)
+                local tongue = mk(Vector3.new(0.25, 0.15, 1.3), Color3.fromRGB(255, 60, 90), FAR)
+
+                local function partShape(sk) return (sk.shape == "ball") and BALL or Enum.PartType.Block end
+                local function newBody(sk, size)
+                    return mk(Vector3.new(size, size, size), Color3.new(1, 1, 1), FAR, sk.mat, partShape(sk))
+                end
+                local function rebuildSkin(sk)
+                    for _, p in ipairs(bodyBalls) do p:Destroy() end
+                    for _, p in ipairs(joints) do p:Destroy() end
+                    for _, a in ipairs(accParts) do a.part:Destroy() end
+                    bodyBalls, joints, accParts = {}, {}, {}
+                    curSkin = sk
+                    head.Shape = partShape(sk)
+                    head.Material = sk.mat or Enum.Material.SmoothPlastic
+                    for _, spec in ipairs(sk.acc or {}) do
+                        local p = mk(spec.size, spec.color, FAR, spec.mat, spec.shape)
+                        accParts[#accParts + 1] = {part = p, spec = spec}
+                    end
+                end
+                local function setSkin(sk)
+                    if sk ~= curSkin then rebuildSkin(sk) end
+                end
+                rebuildSkin(curSkin)
+
+                local function ensureParts(n)
+                    local useJoints = (curSkin.shape == "ball")
+                    while #bodyBalls < n do
+                        bodyBalls[#bodyBalls + 1] = newBody(curSkin, 2.4)
+                    end
+                    while #joints < (useJoints and (n - 1) or 0) do
+                        joints[#joints + 1] = newBody(curSkin, 2.2)
+                    end
+                    while #bodyBalls > n do
+                        bodyBalls[#bodyBalls]:Destroy()
+                        bodyBalls[#bodyBalls] = nil
+                    end
+                    while #joints > (useJoints and math.max(0, n - 1) or 0) do
+                        joints[#joints]:Destroy()
+                        joints[#joints] = nil
+                    end
+                end
+
+                local function skinColor(sk, i, n, t)
+                    if sk.rainbow then
+                        return Color3.fromHSV(((i * 0.045) + t * 0.25) % 1, 0.65, 1)
+                    elseif sk.stripe then
+                        return (math.floor(i) % 2 == 0) and sk.stripe[1] or sk.stripe[2]
+                    end
+                    local k = (n <= 1) and 0 or math.clamp((i - 1) / (n - 1), 0, 1)
+                    return sk.head:Lerp(sk.tail, k)
+                end
+
+                -- 🍎 الأكل
+                local foodBall = mk(Vector3.new(2.2, 2.2, 2.2), Color3.fromRGB(235, 50, 60), FAR, nil, BALL)
+                local foodLeaf = mk(Vector3.new(0.9, 0.2, 0.5), Color3.fromRGB(70, 210, 90), FAR)
+                local goldBall = mk(Vector3.new(2.7, 2.7, 2.7), Color3.fromRGB(255, 205, 60), FAR, Enum.Material.Neon, BALL)
+                local goldRing = mk(Vector3.new(0.2, 4.2, 4.2), Color3.fromRGB(255, 235, 140), FAR, Enum.Material.Neon, Enum.PartType.Cylinder, 0.35)
+
+                local function occupied(x, z)
+                    for _, c in ipairs(cells) do
+                        if c[1] == x and c[2] == z then return true end
+                    end
+                    if rockSet[key(x, z)] then return true end
+                    if food and food[1] == x and food[2] == z then return true end
+                    if golden and golden[1] == x and golden[2] == z then return true end
+                    return false
+                end
+                local function freeCell(minHeadDist)
+                    for _ = 1, 250 do
+                        local x, z = math.random(0, N - 1), math.random(0, N - 1)
+                        if not occupied(x, z) then
+                            local hd = math.abs(x - cells[1][1]) + math.abs(z - cells[1][2])
+                            if hd >= (minHeadDist or 0) then return x, z end
+                        end
+                    end
+                    for x = 0, N - 1 do
+                        for z = 0, N - 1 do
+                            if not occupied(x, z) then return x, z end
+                        end
+                    end
+                    return nil
+                end
+                local function spawnFood()
+                    local x, z = freeCell(0)
+                    if x then food = {x, z} else food = nil end
+                end
+
+                -- 🪨 العوائق
+                local rockParts = {}
+                local function addRock()
+                    if #rocks >= 14 then return end
+                    local x, z = freeCell(5)
+                    if not x then return end
+                    rocks[#rocks + 1] = {x, z}
+                    rockSet[key(x, z)] = true
+                    local p = wp(x, z)
+                    local h = 2 + math.random() * 1.2
+                    local r = mk(Vector3.new(2.5, h, 2.5), Color3.fromRGB(95, 100, 118), CFrame.new(p.X, h / 2, p.Z) * CFrame.Angles(0, math.random() * 3, 0), Enum.Material.Slate)
+                    rockParts[#rockParts + 1] = r
+                end
+                local function clearRocks()
+                    for _, r in ipairs(rockParts) do r:Destroy() end
+                    rockParts, rocks, rockSet = {}, {}, {}
+                end
+
+                -- ✨ جزيئات (أكل + ذيل)
+                local bits = {}
+                local function burst(pos, color, count)
+                    for _ = 1, count do
+                        local p = mk(Vector3.new(0.45, 0.45, 0.45), color, CFrame.new(pos), Enum.Material.Neon, BALL)
+                        local a = math.random() * math.pi * 2
+                        local sp = 6 + math.random() * 9
+                        bits[#bits + 1] = {p = p, v = Vector3.new(math.cos(a) * sp, 8 + math.random() * 8, math.sin(a) * sp), life = 0.6, max = 0.6, grav = 40, size = 0.45}
+                    end
+                end
+                local function trailBit(pos, color)
+                    local p = mk(Vector3.new(0.5, 0.5, 0.5), color, CFrame.new(pos), Enum.Material.Neon, BALL)
+                    bits[#bits + 1] = {p = p, v = Vector3.new((math.random() - 0.5) * 2, 2 + math.random() * 2, (math.random() - 0.5) * 2), life = 0.7, max = 0.7, grav = 0, size = 0.5}
+                end
+
+                -- 📊 الواجهة
+                local hudItems = {}
+                local function mkLabel(txt, size, pos, anchor, align, ts, isHud)
+                    local l = Instance.new("TextLabel")
+                    l.BackgroundTransparency = 1
+                    l.Size = size
+                    l.Position = pos
+                    l.AnchorPoint = anchor or Vector2.new(0, 0)
+                    l.Font = Enum.Font.Arcade
+                    l.TextSize = ts or 16
+                    l.TextColor3 = Color3.new(1, 1, 1)
+                    l.TextStrokeTransparency = 0.4
+                    l.TextXAlignment = align or Enum.TextXAlignment.Left
+                    l.Text = txt
+                    l.ZIndex = Z + 6
+                    l.Parent = overlay
+                    if isHud then hudItems[#hudItems + 1] = l end
+                    return l
+                end
+                local CENTER = Enum.TextXAlignment.Center
+                local scoreLbl = mkLabel("0", UDim2.new(0, 240, 0, 40), UDim2.new(0.5, 0, 0, 6), Vector2.new(0.5, 0), CENTER, 34, true)
+                scoreLbl.TextColor3 = Color3.fromRGB(255, 240, 150)
+                local bestLbl = mkLabel("", UDim2.new(0, 240, 0, 18), UDim2.new(0.5, 0, 0, 46), Vector2.new(0.5, 0), CENTER, 13, true)
+                bestLbl.TextColor3 = Color3.fromRGB(190, 200, 220)
+                local levelLbl = mkLabel("", UDim2.new(0, 180, 0, 22), UDim2.new(0, 14, 0, 10), nil, nil, 17, true)
+                levelLbl.TextColor3 = Color3.fromRGB(120, 230, 255)
+                local modeLbl = mkLabel("", UDim2.new(0, 180, 0, 18), UDim2.new(0, 14, 0, 32), nil, nil, 12, true)
+                modeLbl.TextColor3 = Color3.fromRGB(190, 200, 220)
+                local coinLbl = mkLabel("", UDim2.new(0, 200, 0, 22), UDim2.new(0, 14, 0, 52), nil, nil, 16)
+                coinLbl.TextColor3 = Color3.fromRGB(255, 215, 80)
+                local cdLbl = mkLabel("", UDim2.new(1, 0, 0, 90), UDim2.new(0, 0, 0.3, 0), nil, CENTER, 64)
+                cdLbl.ZIndex = Z + 9
+                local bannerLbl = mkLabel("", UDim2.new(1, 0, 0, 50), UDim2.new(0, 0, 0.2, 0), nil, CENTER, 30)
+                bannerLbl.TextColor3 = Color3.fromRGB(255, 220, 90)
+                bannerLbl.ZIndex = Z + 9
+
+                local goldBack = Instance.new("Frame")
+                goldBack.Size = UDim2.new(0, 160, 0, 8)
+                goldBack.AnchorPoint = Vector2.new(0.5, 0)
+                goldBack.Position = UDim2.new(0.5, 0, 0, 68)
+                goldBack.BackgroundColor3 = Color3.fromRGB(60, 55, 30)
+                goldBack.BorderSizePixel = 0
+                goldBack.Visible = false
+                goldBack.ZIndex = Z + 6
+                goldBack.Parent = overlay
+                Instance.new("UICorner", goldBack).CornerRadius = UDim.new(0, 4)
+                local goldFill = Instance.new("Frame")
+                goldFill.Size = UDim2.new(1, 0, 1, 0)
+                goldFill.BackgroundColor3 = Color3.fromRGB(255, 205, 60)
+                goldFill.BorderSizePixel = 0
+                goldFill.ZIndex = Z + 7
+                goldFill.Parent = goldBack
+                Instance.new("UICorner", goldFill).CornerRadius = UDim.new(0, 4)
+
+                local flashFrame = Instance.new("Frame")
+                flashFrame.Size = UDim2.new(1, 0, 1, 0)
+                flashFrame.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+                flashFrame.BackgroundTransparency = 1
+                flashFrame.BorderSizePixel = 0
+                flashFrame.ZIndex = Z + 4
+                flashFrame.Active = false
+                flashFrame.Parent = overlay
+
+                local function refreshHud()
+                    if adminInfiniteMoney then data.coins = 999999999 end
+                    scoreLbl.Text = tostring(score)
+                    bestLbl.Text = "الأفضل: " .. data.best[modeKey()]
+                    levelLbl.Text = "المستوى " .. level
+                    modeLbl.Text = wrapMode and "🔄 بدون جدران" or "🧱 جدران"
+                    coinLbl.Text = "🪙 " .. (data.coins + runCoins) .. ((runCoins > 0) and ("  (+" .. runCoins .. ")") or "")
+                end
+
+                -- 🕹️ التحكم
+                local function queueDir(dx, dz)
+                    if state ~= "play" and state ~= "count" then return end
+                    local last = dirQ[#dirQ] or dir
+                    if (dx == last[1] and dz == last[2]) or (dx == -last[1] and dz == -last[2]) then return end
+                    if #dirQ < 2 then dirQ[#dirQ + 1] = {dx, dz} end
+                end
+
+                local function padBtn(txt, pos, dx, dz)
+                    local b = Instance.new("TextButton")
+                    b.Size = UDim2.new(0, 62, 0, 62)
+                    b.AnchorPoint = Vector2.new(1, 1)
+                    b.Position = pos
+                    b.BackgroundColor3 = Color3.new(1, 1, 1)
+                    b.BackgroundTransparency = 0.75
+                    b.BorderSizePixel = 0
+                    b.AutoButtonColor = false
+                    b.Font = Enum.Font.Arcade
+                    b.TextSize = 24
+                    b.TextColor3 = Color3.new(1, 1, 1)
+                    b.Text = txt
+                    b.ZIndex = Z + 8
+                    b.Parent = overlay
+                    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 14)
+                    b.InputBegan:Connect(function(i)
+                        if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+                            queueDir(dx, dz)
+                        end
+                    end)
+                    hudItems[#hudItems + 1] = b
+                end
+                padBtn("▲", UDim2.new(1, -86, 1, -92), 0, -1)
+                padBtn("▼", UDim2.new(1, -86, 1, -18), 0, 1)
+                padBtn("◀", UDim2.new(1, -154, 1, -55), -1, 0)
+                padBtn("▶", UDim2.new(1, -18, 1, -55), 1, 0)
+
+                local keyDirs = {
+                    [Enum.KeyCode.W] = {0, -1}, [Enum.KeyCode.Up] = {0, -1},
+                    [Enum.KeyCode.S] = {0, 1}, [Enum.KeyCode.Down] = {0, 1},
+                    [Enum.KeyCode.A] = {-1, 0}, [Enum.KeyCode.Left] = {-1, 0},
+                    [Enum.KeyCode.D] = {1, 0}, [Enum.KeyCode.Right] = {1, 0},
+                }
+                local swipeStart = nil
+                local pauseBtn
+                local function togglePause() end
+                connections[#connections + 1] = UserInputService.InputBegan:Connect(function(i)
+                    if UserInputService:GetFocusedTextBox() then return end
+                    local d = keyDirs[i.KeyCode]
+                    if d then
+                        queueDir(d[1], d[2])
+                    elseif i.KeyCode == Enum.KeyCode.P then
+                        togglePause()
+                    elseif i.UserInputType == Enum.UserInputType.Touch then
+                        swipeStart = i.Position
+                    end
+                end)
+                connections[#connections + 1] = UserInputService.InputEnded:Connect(function(i)
+                    if i.UserInputType == Enum.UserInputType.Touch and swipeStart then
+                        local dx, dz = i.Position.X - swipeStart.X, i.Position.Y - swipeStart.Y
+                        swipeStart = nil
+                        if math.abs(dx) > 26 or math.abs(dz) > 26 then
+                            if math.abs(dx) > math.abs(dz) then
+                                queueDir(dx > 0 and 1 or -1, 0)
+                            else
+                                queueDir(0, dz > 0 and 1 or -1)
+                            end
+                        end
+                    end
+                end)
+
+                -- 🧱 عناصر واجهة عامة
+                local function mkBtn(parent, txt, color, size, pos, anchor, ts)
+                    local b = Instance.new("TextButton")
+                    b.Size = size
+                    b.AnchorPoint = anchor or Vector2.new(0, 0)
+                    b.Position = pos
+                    b.BackgroundColor3 = color
+                    b.BorderSizePixel = 0
+                    b.AutoButtonColor = false
+                    b.Font = Enum.Font.Arcade
+                    b.TextSize = ts or 15
+                    b.TextColor3 = Color3.new(1, 1, 1)
+                    b.Text = txt
+                    b.ZIndex = Z + 11
+                    b.Parent = parent
+                    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
+                    return b
+                end
+                local function mkText(parent, txt, size, pos, ts, color, align, anchor)
+                    local l = Instance.new("TextLabel")
+                    l.BackgroundTransparency = 1
+                    l.Size = size
+                    l.Position = pos
+                    l.AnchorPoint = anchor or Vector2.new(0, 0)
+                    l.Font = Enum.Font.Arcade
+                    l.TextSize = ts or 14
+                    l.TextColor3 = color or Color3.new(1, 1, 1)
+                    l.TextXAlignment = align or CENTER
+                    l.TextWrapped = true
+                    l.Text = txt
+                    l.ZIndex = Z + 11
+                    l.Parent = parent
+                    return l
+                end
+                local function mkPanel(size, anchor, pos)
+                    local p = Instance.new("Frame")
+                    p.AnchorPoint = anchor
+                    p.Position = pos
+                    p.Size = size
+                    p.BackgroundColor3 = Color3.fromRGB(14, 15, 26)
+                    p.BackgroundTransparency = 0.06
+                    p.BorderSizePixel = 0
+                    p.ZIndex = Z + 10
+                    p.Parent = overlay
+                    Instance.new("UICorner", p).CornerRadius = UDim.new(0, 14)
+                    local st = Instance.new("UIStroke", p)
+                    st.Color = THEME
+                    st.Thickness = 1.5
+                    return p
+                end
+
+                -- 🏠 اللوبي
+                local lobbyPanel = mkPanel(UDim2.new(0, 320, 0, 272), Vector2.new(1, 0.5), UDim2.new(1, -14, 0.5, 0))
+                mkText(lobbyPanel, "🐍 ثعبان 3D", UDim2.new(1, -20, 0, 34), UDim2.new(0, 10, 0, 8), 24)
+                local statsLbl = mkText(lobbyPanel, "", UDim2.new(1, -24, 0, 50), UDim2.new(0, 12, 0, 46), 13, Color3.fromRGB(205, 205, 220))
+                local wallsBtn = mkBtn(lobbyPanel, "🧱 جدران", Color3.fromRGB(45, 90, 200), UDim2.new(0.43, 0, 0, 34), UDim2.new(0.5, -6, 0, 100), Vector2.new(1, 0))
+                local wrapBtn = mkBtn(lobbyPanel, "🔄 بدون جدران", Color3.fromRGB(60, 70, 110), UDim2.new(0.43, 0, 0, 34), UDim2.new(0.5, 6, 0, 100), Vector2.new(0, 0))
+                local playBtn = mkBtn(lobbyPanel, "▶ العب", Color3.fromRGB(40, 150, 80), UDim2.new(0.88, 0, 0, 48), UDim2.new(0.5, 0, 0, 146), Vector2.new(0.5, 0), 20)
+                local bagBtn = mkBtn(lobbyPanel, "🎒 الشنطة", Color3.fromRGB(70, 80, 130), UDim2.new(0.43, 0, 0, 40), UDim2.new(0.5, -6, 0, 206), Vector2.new(1, 0))
+                local shopBtn = mkBtn(lobbyPanel, "🛒 المتجر", Color3.fromRGB(190, 130, 40), UDim2.new(0.43, 0, 0, 40), UDim2.new(0.5, 6, 0, 206), Vector2.new(0, 0))
+
+                -- 🛒 / 🎒 لوحة سفلية (متجر + شنطة)
+                local sheetH = 250
+                local sheet = mkPanel(UDim2.new(1, -16, 0, sheetH), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 1, -8))
+                local sheetTitle = mkText(sheet, "", UDim2.new(0.5, -12, 0, 32), UDim2.new(1, -12, 0, 4), 20, nil, Enum.TextXAlignment.Right, Vector2.new(1, 0))
+                local backBtn = mkBtn(sheet, "← رجوع", Color3.fromRGB(60, 70, 110), UDim2.new(0, 90, 0, 30), UDim2.new(0, 10, 0, 5))
+                local sheetCoins = mkText(sheet, "", UDim2.new(0, 130, 0, 30), UDim2.new(0, 108, 0, 5), 16, Color3.fromRGB(255, 215, 80), Enum.TextXAlignment.Left)
+                local cardsHolder = Instance.new("ScrollingFrame")
+                cardsHolder.BackgroundTransparency = 1
+                cardsHolder.BorderSizePixel = 0
+                cardsHolder.Size = UDim2.new(1, -16, 0, 122)
+                cardsHolder.Position = UDim2.new(0, 8, 0, 40)
+                cardsHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
+                cardsHolder.AutomaticCanvasSize = Enum.AutomaticSize.X
+                cardsHolder.ScrollingDirection = Enum.ScrollingDirection.X
+                cardsHolder.ScrollBarThickness = 4
+                cardsHolder.ZIndex = Z + 11
+                cardsHolder.Parent = sheet
+                local cardsLayout = Instance.new("UIListLayout", cardsHolder)
+                cardsLayout.FillDirection = Enum.FillDirection.Horizontal
+                cardsLayout.Padding = UDim.new(0, 8)
+                local infoLbl = mkText(sheet, "", UDim2.new(0.5, -14, 0, 40), UDim2.new(0, 12, 1, -50), 13, Color3.fromRGB(205, 205, 220), Enum.TextXAlignment.Left)
+                local actBtn = mkBtn(sheet, "", Color3.fromRGB(40, 150, 80), UDim2.new(0.44, 0, 0, 40), UDim2.new(1, -10, 1, -8), Vector2.new(1, 1), 16)
+
+                -- تبويب المميزات داخل لوحة المعدات
+                local featuresTab = mkBtn(sheet, "⚡ المميزات", Color3.fromRGB(95, 55, 150),
+                    UDim2.new(0, 112, 0, 30), UDim2.new(0.5, 0, 0, 5), Vector2.new(0.5, 0), 13)
+                local featuresPage = Instance.new("Frame")
+                featuresPage.Name = "SnakeFeaturesPage"
+                featuresPage.BackgroundTransparency = 1
+                featuresPage.BorderSizePixel = 0
+                featuresPage.Position = UDim2.new(0, 10, 0, 42)
+                featuresPage.Size = UDim2.new(1, -20, 1, -50)
+                featuresPage.Visible = false
+                featuresPage.ZIndex = Z + 12
+                featuresPage.Parent = sheet
+                -- كل ميزة في صف: الوصف على اليسار والزر القصير على اليمين
+                local magnetBtn = mkBtn(featuresPage, "🧲 شفط التفاح", Color3.fromRGB(45, 105, 145),
+                    UDim2.new(0.38, -6, 0, 46), UDim2.new(1, -4, 0, 10), Vector2.new(1, 0), 12)
+                local magnetStatus = mkText(featuresPage, "السعر: " .. FEATURE_PRICES.magnet .. " عملة\\nيجذب التفاح القريب نحو الدودة لمدة 5 ثوانٍ، ثم ينتظر 25 ثانية قبل التفعيل التالي.",
+                    UDim2.new(0.57, -8, 0, 66), UDim2.new(0, 6, 0, 5), 11, Color3.fromRGB(190, 200, 220), Enum.TextXAlignment.Left)
+                local emptyMapBtn = mkBtn(featuresPage, "🗺️ الماب الفاضي", Color3.fromRGB(65, 75, 110),
+                    UDim2.new(0.38, -6, 0, 46), UDim2.new(1, -4, 0, 104), Vector2.new(1, 0), 12)
+                local emptyMapStatus = mkText(featuresPage, "السعر: " .. FEATURE_PRICES.emptyMap .. " عملة\\nيزيل الأحجار من الماب، ويسمح للدودة باختراق جسمها دون أن تموت.",
+                    UDim2.new(0.57, -8, 0, 66), UDim2.new(0, 6, 0, 99), 11, Color3.fromRGB(190, 200, 220), Enum.TextXAlignment.Left)
+                local featuresMode = false
+
+                local cards = {}       -- [skinId] = {frame, stroke, status}
+                local sheetKind = "shop"
+                local selectedId = data.equipped
+                local toast
+                local function setFeaturesMode(on)
+                    featuresMode = on
+                    cardsHolder.Visible = not on
+                    infoLbl.Visible = not on
+                    actBtn.Visible = not on
+                    sheetCoins.Visible = not on
+                    featuresPage.Visible = on
+                    featuresTab.Text = on and "👕 الأشكال" or "⚡ المميزات"
+                    featuresTab.BackgroundColor3 = on and Color3.fromRGB(65, 90, 135) or Color3.fromRGB(95, 55, 150)
+                end
+
+                local function ownedSkin(id) return data.owned[id] == true end
+                local function skinSequence(sk)
+                    if sk.rainbow then
+                        local kps = {}
+                        for k = 0, 6 do kps[#kps + 1] = ColorSequenceKeypoint.new(k / 6, Color3.fromHSV(k / 6, 0.65, 1)) end
+                        return ColorSequence.new(kps)
+                    end
+                    return ColorSequence.new(sk.head, sk.tail)
+                end
+
+                local function refreshSheet()
+                    if adminInfiniteMoney then data.coins = 999999999 end
+                    sheetCoins.Text = "🪙 " .. data.coins
+                    local list = {}
+                    for _, sk in ipairs(SKINS) do
+                        local c = cards[sk.id]
+                        if c then
+                            local show = (sheetKind == "shop") or ownedSkin(sk.id)
+                            c.frame.Visible = show
+                            c.stroke.Transparency = (sk.id == selectedId) and 0 or 0.85
+                            c.stroke.Color = (sk.id == data.equipped) and Color3.fromRGB(110, 255, 130) or Color3.new(1, 1, 1)
+                            if sk.id == data.equipped then
+                                c.status.Text = "✅ مجهّز"
+                                c.status.TextColor3 = Color3.fromRGB(110, 255, 130)
+                            elseif ownedSkin(sk.id) then
+                                c.status.Text = "✔ مملوك"
+                                c.status.TextColor3 = Color3.fromRGB(190, 200, 220)
+                            else
+                                c.status.Text = "🪙 " .. sk.price
+                                c.status.TextColor3 = (data.coins >= sk.price) and Color3.fromRGB(255, 215, 80) or Color3.fromRGB(200, 110, 110)
+                            end
+                            if show then list[#list + 1] = sk end
+                        end
+                    end
+                    local sk = SKIN_BY_ID[selectedId] or SKINS[1]
+                    if sheetKind == "bag" and not ownedSkin(sk.id) then
+                        sk = SKIN_BY_ID[data.equipped] or SKINS[1]
+                        selectedId = sk.id
+                    end
+                    setSkin(sk)
+                    infoLbl.Text = sk.name .. "\n" .. RARITY_NAMES[sk.rarity] .. " • " .. (SHAPE_ICON[sk.shape] or "") .. (sk.trail and " ✨ أثر" or "")
+                    infoLbl.TextColor3 = RARITY_COLORS[sk.rarity]
+                    if sk.id == data.equipped then
+                        actBtn.Text = "✅ مجهّز"
+                        actBtn.BackgroundColor3 = Color3.fromRGB(60, 80, 70)
+                    elseif ownedSkin(sk.id) then
+                        actBtn.Text = "جهّز"
+                        actBtn.BackgroundColor3 = Color3.fromRGB(40, 150, 80)
+                    elseif data.coins >= sk.price then
+                        actBtn.Text = "اشتري 🪙 " .. sk.price
+                        actBtn.BackgroundColor3 = Color3.fromRGB(190, 130, 40)
+                    else
+                        actBtn.Text = "ناقصك 🪙 " .. (sk.price - data.coins)
+                        actBtn.BackgroundColor3 = Color3.fromRGB(90, 60, 60)
+                    end
+                end
+
+                local function refreshFeatureShop()
+                    local ownsMagnet = data.features and data.features.magnet == true
+                    local ownsEmpty = data.features and data.features.emptyMap == true
+                    if ownsMagnet then
+                        magnetBtn.Text = magnetEnabled and "إيقاف 🧲" or "تشغيل 🧲"
+                        magnetBtn.BackgroundColor3 = magnetEnabled and Color3.fromRGB(35, 135, 85) or Color3.fromRGB(45, 105, 145)
+                        if not magnetEnabled then magnetStatus.Text = "✅ مملوكة دائماً • 5 ثوانٍ تشغيل ثم 25 ثانية انتظار" end
+                    else
+                        magnetBtn.Text = "🧲 شراء شفط التفاح — 🪙 " .. FEATURE_PRICES.magnet
+                        magnetBtn.BackgroundColor3 = Color3.fromRGB(190, 130, 40)
+                        magnetStatus.Text = "السعر: " .. FEATURE_PRICES.magnet .. " عملة • شراء دائم، وتبقى معك بعد الموت والجولات"
+                    end
+                    if ownsEmpty then
+                        emptyMapBtn.Text = emptyMapEnabled and "إيقاف 🗺️" or "تشغيل 🗺️"
+                        emptyMapBtn.BackgroundColor3 = emptyMapEnabled and Color3.fromRGB(35, 135, 85) or Color3.fromRGB(65, 75, 110)
+                        emptyMapStatus.Text = "✅ مملوكة دائماً • تخترق جسم الدودة والأحجار تلقائياً لمدة ثانيتين عند الاصطدام"
+                    else
+                        emptyMapBtn.Text = "🗺️ شراء الماب الفاضي — 🪙 " .. FEATURE_PRICES.emptyMap
+                        emptyMapBtn.BackgroundColor3 = Color3.fromRGB(190, 130, 40)
+                        emptyMapStatus.Text = "السعر: " .. FEATURE_PRICES.emptyMap .. " عملة • شراء دائم، وتبقى معك بعد الموت والجولات"
+                    end
+                end
+
+                for _, sk in ipairs(SKINS) do
+                    local card = Instance.new("TextButton")
+                    card.Size = UDim2.new(0, 124, 0, 112)
+                    card.BackgroundColor3 = Color3.fromRGB(26, 28, 46)
+                    card.BorderSizePixel = 0
+                    card.AutoButtonColor = false
+                    card.Text = ""
+                    card.ZIndex = Z + 12
+                    card.Parent = cardsHolder
+                    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+                    local cStroke = Instance.new("UIStroke", card)
+                    cStroke.Thickness = 2
+                    cStroke.Transparency = 0.85
+                    local sw = Instance.new("Frame")
+                    sw.Size = UDim2.new(1, -12, 0, 44)
+                    sw.Position = UDim2.new(0, 6, 0, 6)
+                    sw.BackgroundColor3 = Color3.new(1, 1, 1)
+                    sw.BorderSizePixel = 0
+                    sw.ZIndex = Z + 13
+                    sw.Parent = card
+                    Instance.new("UICorner", sw).CornerRadius = UDim.new(0, 8)
+                    local grad = Instance.new("UIGradient", sw)
+                    grad.Color = skinSequence(sk)
+                    mkText(sw, SHAPE_ICON[sk.shape] or "", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0), 24).ZIndex = Z + 14
+                    local nm = mkText(card, sk.name, UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 52), 13)
+                    nm.ZIndex = Z + 13
+                    local rt = mkText(card, RARITY_NAMES[sk.rarity], UDim2.new(1, -8, 0, 14), UDim2.new(0, 4, 0, 70), 11, RARITY_COLORS[sk.rarity])
+                    rt.ZIndex = Z + 13
+                    local stt = mkText(card, "", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 86), 13)
+                    stt.ZIndex = Z + 13
+                    card.Activated:Connect(function()
+                        selectedId = sk.id
+                        refreshSheet()
+                    end)
+                    cards[sk.id] = {frame = card, stroke = cStroke, status = stt}
+                end
+
+                -- 🧾 لوحة الإيقاف / الخسارة
+                local panel = mkPanel(UDim2.new(0, 330, 0, 260), Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5))
+                local pTitle = mkText(panel, "", UDim2.new(1, -20, 0, 34), UDim2.new(0, 10, 0, 10), 24)
+                local pMsg = mkText(panel, "", UDim2.new(1, -24, 0, 100), UDim2.new(0, 12, 0, 52), 13, Color3.fromRGB(205, 205, 220))
+                pMsg.TextYAlignment = Enum.TextYAlignment.Top
+                local lobbyBtn = mkBtn(panel, "🏠 اللوبي", Color3.fromRGB(60, 70, 110), UDim2.new(0.7, 0, 0, 34), UDim2.new(0.5, 0, 1, -66), Vector2.new(0.5, 1))
+                local goBtn = mkBtn(panel, "ابدأ", Color3.fromRGB(40, 150, 80), UDim2.new(0.7, 0, 0, 44), UDim2.new(0.5, 0, 1, -16), Vector2.new(0.5, 1), 18)
+
+                local lastSummary = ""
+                local function showPanel(mode)
+                    panel.Visible = true
+                    if mode == "paused" then
+                        pTitle.Text = "⏸ متوقف"
+                        pMsg.Text = "النقاط: " .. score .. "   |   المستوى: " .. level .. "\n🪙 عملات هذي الجولة: " .. runCoins
+                        goBtn.Text = "كمّل"
+                    else
+                        pTitle.Text = "💥 خسرت!"
+                        pMsg.Text = "نقاطك: " .. score .. "   |   المستوى: " .. level .. "\n" .. lastSummary .. "\nالأفضل (" .. (wrapMode and "بدون جدران" or "جدران") .. "): " .. data.best[modeKey()]
+                        goBtn.Text = "العب مرة ثانية"
+                    end
+                end
+
+                -- 🧭 تنقّل بين الشاشات + مقاسات حسب الشاشة
+                local lastLayout = ""
+                local function applyLayout()
+                    local W, H = overlay.AbsoluteSize.X, overlay.AbsoluteSize.Y
+                    if W <= 0 or H <= 0 then W, H = 900, 450 end
+                    local landscape = (W >= H * 1.15)
+                    sheetH = math.clamp(math.floor(H * 0.55), 212, 252)
+                    local sig = state .. "|" .. tostring(landscape) .. "|" .. sheetH
+                    if sig == lastLayout then return end
+                    lastLayout = sig
+                    if landscape then
+                        lobbyPanel.AnchorPoint = Vector2.new(1, 0.5)
+                        lobbyPanel.Position = UDim2.new(1, -14, 0.5, 0)
+                        lobbyPanel.Size = UDim2.new(0, 320, 0, 272)
+                    else
+                        lobbyPanel.AnchorPoint = Vector2.new(0.5, 1)
+                        lobbyPanel.Position = UDim2.new(0.5, 0, 1, -10)
+                        lobbyPanel.Size = UDim2.new(1, -20, 0, 272)
+                    end
+                    sheet.Size = UDim2.new(1, -16, 0, sheetH)
+                    if state == "lobby" then
+                        if landscape then view3d.Size = UDim2.new(1, -340, 1, 0) else view3d.Size = UDim2.new(1, 0, 1, -290) end
+                    elseif state == "shop" or state == "bag" then
+                        view3d.Size = UDim2.new(1, 0, 1, -(sheetH + 12))
+                    else
+                        view3d.Size = UDim2.new(1, 0, 1, 0)
+                    end
+                end
+
+                local function setState(s)
+                    state = s
+                    lastLayout = ""
+                    local inGame = (s == "count" or s == "play" or s == "paused" or s == "dead")
+                    lobbyPanel.Visible = (s == "lobby")
+                    sheet.Visible = (s == "shop" or s == "bag")
+                    if s ~= "paused" and s ~= "dead" then panel.Visible = false end
+                    for _, it in ipairs(hudItems) do it.Visible = inGame end
+                    pauseBtn.Visible = inGame
+                    adminButton.Visible = inGame
+                    if not inGame then adminPanel.Visible = false; adminOpen = false end
+                    coinLbl.Visible = true
+                    cdLbl.Text = (s == "count") and cdLbl.Text or ""
+                    if not inGame then goldBack.Visible = false end
+                    applyLayout()
+                end
+
+                local function refreshLobby()
+                    local sk = SKIN_BY_ID[data.equipped] or SKINS[1]
+                    statsLbl.Text = "🪙 " .. data.coins .. "   •   🍎 " .. data.apples .. "   •   🎮 " .. data.games ..
+                        "\nأفضل (جدران): " .. data.best.walls .. "  |  أفضل (بدون جدران): " .. data.best.wrap ..
+                        "\nالشكل: " .. sk.name
+                    wallsBtn.BackgroundColor3 = (not wrapMode) and Color3.fromRGB(45, 90, 200) or Color3.fromRGB(60, 70, 110)
+                    wrapBtn.BackgroundColor3 = wrapMode and Color3.fromRGB(45, 90, 200) or Color3.fromRGB(60, 70, 110)
+                    refreshHud()
+                end
+
+                local function goLobby()
+                    setSkin(SKIN_BY_ID[data.equipped] or SKINS[1])
+                    selectedId = data.equipped
+                    styleEdges()
+                    refreshLobby()
+                    setState("lobby")
+                end
+                local function openSheet(kind)
+                    sheetKind = kind
+                    selectedId = data.equipped
+                    setFeaturesMode(false)
+                    sheetTitle.Text = (kind == "shop") and "🛒 متجر الأشكال" or "🎒 شنطتي"
+                    refreshSheet()
+                    refreshFeatureShop()
+                    setState(kind)
+                end
+
+                -- 🧰 منطق اللعبة
+                local function resetGame()
+                    setSkin(SKIN_BY_ID[data.equipped] or SKINS[1])
+                    ensureParts(3)
+                    cells = {{HALFN, HALFN}, {HALFN - 1, HALFN}, {HALFN - 2, HALFN}}
+                    old = {{HALFN, HALFN}, {HALFN - 1, HALFN}, {HALFN - 2, HALFN}}
+                    dir, dirQ = {1, 0}, {}
+                    face = Vector3.new(1, 0, 0)
+                    food, golden, goldenT = nil, nil, 0
+                    clearRocks()
+                    foods, score, level, pending = 0, 0, 1, 0
+                    runCoins, runApples = 0, 0
+                    acc, tickDt = 0, levelDt(1)
+                    deadRed, flash, shake, bannerT = false, 0, 0, 0
+                    styleEdges()
+                    spawnFood()
+                    refreshHud()
+                end
+
+                bankRunFn = function()
+                    if runActive then
+                        runActive = false
+                        data.coins = data.coins + runCoins
+                        data.apples = data.apples + runApples
+                        data.games = data.games + 1
+                        lastSummary = "🪙 +" .. runCoins .. " عملة   |   🍎 " .. runApples .. " تفاحة"
+                        runCoins, runApples = 0, 0
+                        saveData()
+                    end
+                end
+
+                local function startRun()
+                    resetGame()
+                    runActive = true
+                    setState("count")
+                    countStart = os.clock()
+                    cdLbl.Text = "3"
+                end
+
+                local function die(reason)
+                    if state ~= "play" or adminImmortal then return end
+                    deadAt = os.clock()
+                    deadRed = true
+                    shake, flash = 1.2, 0.5
+                    if score > data.best[modeKey()] then data.best[modeKey()] = score end
+                    bankRunFn()
+                    state = "dead"
+                    refreshHud()
+                    pcall(function() if _G.SkyGameAudio then _G.SkyGameAudio.End("snake") end end)
+                    task.delay(0.9, function()
+                        if running and state == "dead" then showPanel("dead") end
+                    end)
+                end
+
+                local function eat(isGolden, x, z)
+                    local p = wp(x, z)
+                    if isGolden then
+                        score = score + 50
+                        pending = pending + 3
+                        runCoins = runCoins + 10
+                        runApples = runApples + 1
+                        burst(p + Vector3.new(0, 1.5, 0), Color3.fromRGB(255, 220, 90), 22)
+                        golden = nil
+                        foods = foods + 2
+                    else
+                        score = score + 10 + (level - 1) * 2
+                        pending = pending + 1
+                        runCoins = runCoins + 1
+                        runApples = runApples + 1
+                        burst(p + Vector3.new(0, 1.5, 0), Color3.fromRGB(255, 90, 90), 14)
+                        foods = foods + 1
+                    end
+                    local newLevel = 1 + math.floor(foods / FOODS_PER_LEVEL)
+                    if newLevel > level then
+                        level = newLevel
+                        tickDt = levelDt(level)
+                        runCoins = runCoins + 5
+                        addRock()
+                        addRock()
+                        bannerLbl.Text = "⚡ المستوى " .. level .. "  🪙 +5"
+                        bannerT = 1.4
+                        pcall(function() if _G.SkyGameAudio then _G.SkyGameAudio.SetIntensity(level) end end)
+                    end
+                    if score > data.best[modeKey()] then data.best[modeKey()] = score end
+                    refreshHud()
+                end
+
+                local function step()
+                    if #dirQ > 0 then dir = table.remove(dirQ, 1) end
+
+                    -- 🧲 جذب التفاحة القريبة خطوة بخطوة نحو رأس الدودة
+                    local magnetNow = os.clock()
+                    if magnetEnabled and food then
+                        if magnetActiveUntil <= 0 and magnetReadyAt <= magnetNow then
+                            magnetActiveUntil = magnetNow + 5
+                            magnetReadyAt = magnetNow + 30 -- 5 ثواني تشغيل + 25 ثانية انتظار
+                        end
+                        if magnetActiveUntil > magnetNow then
+                            local hx, hz = cells[1][1], cells[1][2]
+                            local dx, dz = hx - food[1], hz - food[2]
+                            local dist = math.abs(dx) + math.abs(dz)
+                            if dist > 0 and dist <= 4 then
+                                local tx, tz = food[1], food[2]
+                                if math.abs(dx) >= math.abs(dz) and dx ~= 0 then
+                                    tx = tx + (dx > 0 and 1 or -1)
+                                elseif dz ~= 0 then
+                                    tz = tz + (dz > 0 and 1 or -1)
+                                end
+                                if not rockSet[key(tx, tz)] then
+                                    local occupiedByBody = false
+                                    for _, part in ipairs(cells) do
+                                        if part[1] == tx and part[2] == tz then occupiedByBody = true break end
+                                    end
+                                    if not occupiedByBody then food = {tx, tz} end
+                                end
+                            end
+                        end
+                    end
+
+                    local nx, nz = cells[1][1] + dir[1], cells[1][2] + dir[2]
+                    local mapNow = os.clock()
+                    local outsideMap = nx < 0 or nx >= N or nz < 0 or nz >= N
+                    local phasing = emptyMapEnabled and emptyMapActiveUntil > mapNow
+                    if wrapMode then
+                        nx, nz = nx % N, nz % N
+                    elseif outsideMap then
+                        die("wall")
+                        return
+                    end
+                    if rockSet[key(nx, nz)] and not phasing then
+                        phasing = markEmptyMapRescue(mapNow)
+                        if not phasing then
+                            die("rock")
+                            return
+                        end
+                    end
+                    local ateFood = food and food[1] == nx and food[2] == nz
+                    local ateGold = golden and golden[1] == nx and golden[2] == nz
+                    local willPending = pending + ((ateFood and 1) or 0) + ((ateGold and 3) or 0)
+                    local removeTail = (willPending == 0)
+                    local limit = #cells - (removeTail and 1 or 0)
+                    local hitsSelf = false
+                    for i = 1, limit do
+                        if cells[i][1] == nx and cells[i][2] == nz then
+                            hitsSelf = true
+                            break
+                        end
+                    end
+                    if hitsSelf and not phasing then
+                        phasing = markEmptyMapRescue(mapNow)
+                        if not phasing then
+                            die("self")
+                            return
+                        end
+                    end
+                    old = {}
+                    for i, c in ipairs(cells) do old[i] = {c[1], c[2]} end
+                    table.insert(cells, 1, {nx, nz})
+                    if ateFood then
+                        eat(false, nx, nz)
+                        food = nil
+                        -- تفاحة ذهبية كل 6 تفاحات
+                        if not golden and foods > 0 and foods % 6 == 0 then
+                            local gx, gz = freeCell(3)
+                            if gx then golden, goldenT = {gx, gz}, 8 end
+                        end
+                    elseif ateGold then
+                        eat(true, nx, nz)
+                    end
+                    if pending > 0 then
+                        pending = pending - 1
+                    else
+                        table.remove(cells)
+                    end
+                    if not food then spawnFood() end
+                    ensureParts(#cells)
+                end
+
+                local function togglePauseImpl()
+                    if state == "play" then
+                        state = "paused"
+                        showPanel("paused")
+                    elseif state == "paused" then
+                        state = "play"
+                        panel.Visible = false
+                    end
+                end
+                togglePause = togglePauseImpl
+
+                pauseBtn = Instance.new("TextButton")
+                pauseBtn.Size = UDim2.new(0, 44, 0, 32)
+                pauseBtn.AnchorPoint = Vector2.new(1, 0)
+                pauseBtn.Position = UDim2.new(1, -116, 0, 10)
+                pauseBtn.BackgroundColor3 = Color3.fromRGB(50, 60, 100)
+                pauseBtn.BorderSizePixel = 0
+                pauseBtn.AutoButtonColor = false
+                pauseBtn.Font = Enum.Font.Arcade
+                pauseBtn.TextSize = 15
+                pauseBtn.TextColor3 = Color3.new(1, 1, 1)
+                pauseBtn.Text = "⏸"
+                pauseBtn.ZIndex = Z + 12
+                pauseBtn.Parent = overlay
+                Instance.new("UICorner", pauseBtn).CornerRadius = UDim.new(0, 8)
+                pauseBtn.Activated:Connect(togglePauseImpl)
+
+                local function toast(txt)
+                    bannerLbl.Text = txt
+                    bannerT = 1.6
+                end
+
+                -- ⏱️ مؤشرا دائريان للمغناطيس والإنقاذ، بنفس فكرة مؤشرات لعبة الزومبي.
+                local function makeFeatureCircle(name, iconText, xOffset, tint)
+                    local circle = Instance.new("Frame")
+                    circle.Name = name
+                    circle.Size = UDim2.new(0, 58, 0, 58)
+                    circle.AnchorPoint = Vector2.new(0.5, 1)
+                    circle.Position = UDim2.new(0.5, xOffset, 1, -18)
+                    circle.BackgroundColor3 = Color3.fromRGB(20, 22, 34)
+                    circle.BackgroundTransparency = 0.12
+                    circle.BorderSizePixel = 0
+                    circle.Visible = false
+                    circle.ZIndex = Z + 18
+                    circle.Parent = overlay
+                    Instance.new("UICorner", circle).CornerRadius = UDim.new(1, 0)
+                    local stroke = Instance.new("UIStroke", circle)
+                    stroke.Color = tint
+                    stroke.Thickness = 2.5
+                    local label = Instance.new("TextLabel")
+                    label.Name = "Timer"
+                    label.BackgroundTransparency = 1
+                    label.Size = UDim2.new(1, -4, 1, -4)
+                    label.Position = UDim2.new(0, 2, 0, 2)
+                    label.Font = Enum.Font.GothamBold
+                    label.TextSize = 13
+                    label.TextColor3 = Color3.new(1, 1, 1)
+                    label.Text = iconText .. "\nجاهز"
+                    label.TextWrapped = true
+                    label.ZIndex = Z + 19
+                    label.Parent = circle
+                    return circle, label, stroke
+                end
+                local magnetCircle, magnetCircleText, magnetCircleStroke = makeFeatureCircle("MagnetTimerCircle", "🧲", -34, Color3.fromRGB(65, 190, 255))
+                local emptyCircle, emptyCircleText, emptyCircleStroke = makeFeatureCircle("EmptyMapTimerCircle", "🗺️", 34, Color3.fromRGB(100, 230, 160))
+
+                local function updateFeatureCircles(now)
+                    local inGame = state == "play" or state == "count" or state == "paused"
+                    magnetCircle.Visible = inGame and magnetEnabled
+                    emptyCircle.Visible = inGame and emptyMapEnabled
+                    if magnetEnabled then
+                        if magnetActiveUntil > now then
+                            magnetCircleText.Text = "🧲\n" .. math.max(0, math.ceil(magnetActiveUntil - now)) .. "ث"
+                            magnetCircleStroke.Color = Color3.fromRGB(65, 220, 255)
+                        elseif magnetReadyAt > now then
+                            magnetCircleText.Text = "🧲\n" .. math.ceil(magnetReadyAt - now) .. "ث"
+                            magnetCircleStroke.Color = Color3.fromRGB(255, 185, 65)
+                        else
+                            magnetCircleText.Text = "🧲\nجاهز"
+                            magnetCircleStroke.Color = Color3.fromRGB(65, 220, 140)
+                        end
+                    end
+                    if emptyMapEnabled then
+                        if emptyMapActiveUntil > now then
+                            emptyCircleText.Text = "🗺️\\n" .. math.ceil(emptyMapActiveUntil - now) .. "ث"
+                            emptyCircleStroke.Color = Color3.fromRGB(65, 220, 255)
+                        elseif emptyMapReadyAt > now then
+                            emptyCircleText.Text = "🗺️\\n" .. math.ceil(emptyMapReadyAt - now) .. "ث"
+                            emptyCircleStroke.Color = Color3.fromRGB(255, 185, 65)
+                        else
+                            emptyCircleText.Text = "🗺️\\nجاهز"
+                            emptyCircleStroke.Color = Color3.fromRGB(100, 230, 160)
+                        end
+                    end
+                end
+
+                markEmptyMapRescue = function(now)
+                    if not emptyMapEnabled then return false end
+                    if emptyMapActiveUntil > now then return true end
+                    if emptyMapReadyAt <= now then
+                        emptyMapActiveUntil = now + 2
+                        emptyMapReadyAt = now + 32 -- ثانيتان حماية ثم 30 ثانية انتظار
+                        toast("🗺️ اختراق لمدة ثانيتين!")
+                        return true
+                    end
+                    return false
+                end
+
+                -- 👑 لوحة الأدمن: تظهر بزر مستقل داخل لعبة الدودة فقط.
+                adminButton = Instance.new("TextButton")
+                adminButton.Name = "SnakeAdminButton"
+                adminButton.Size = UDim2.new(0, 76, 0, 32)
+                adminButton.Position = UDim2.new(0, 10, 0, 10)
+                adminButton.BackgroundColor3 = Color3.fromRGB(105, 65, 175)
+                adminButton.BorderSizePixel = 0
+                adminButton.AutoButtonColor = false
+                adminButton.Font = Enum.Font.Arcade
+                adminButton.TextSize = 13
+                adminButton.TextColor3 = Color3.new(1, 1, 1)
+                adminButton.Text = "👑 أدمن"
+                adminButton.ZIndex = Z + 15
+                adminButton.Parent = overlay
+                Instance.new("UICorner", adminButton).CornerRadius = UDim.new(0, 8)
+
+                adminPanel = Instance.new("Frame")
+                adminPanel.Name = "SnakeAdminPanel"
+                adminPanel.Size = UDim2.new(0, 218, 0, 190)
+                adminPanel.Position = UDim2.new(0, 10, 0, 48)
+                adminPanel.BackgroundColor3 = Color3.fromRGB(24, 25, 43)
+                adminPanel.BackgroundTransparency = 0.04
+                adminPanel.BorderSizePixel = 0
+                adminPanel.Visible = false
+                adminPanel.ZIndex = Z + 14
+                adminPanel.Parent = overlay
+                Instance.new("UICorner", adminPanel).CornerRadius = UDim.new(0, 10)
+                local adminStroke = Instance.new("UIStroke", adminPanel)
+                adminStroke.Color = Color3.fromRGB(175, 105, 255)
+                adminStroke.Thickness = 1.5
+
+                local adminTitle = Instance.new("TextLabel")
+                adminTitle.BackgroundTransparency = 1
+                adminTitle.Size = UDim2.new(1, -12, 0, 24)
+                adminTitle.Position = UDim2.new(0, 6, 0, 4)
+                adminTitle.Font = Enum.Font.Arcade
+                adminTitle.TextSize = 14
+                adminTitle.TextColor3 = Color3.fromRGB(220, 190, 255)
+                adminTitle.Text = "👑 تحكم الأدمن"
+                adminTitle.ZIndex = Z + 16
+                adminTitle.Parent = adminPanel
+
+                local function adminBtn(textValue, y, color)
+                    local b = Instance.new("TextButton")
+                    b.Size = UDim2.new(1, -16, 0, 30)
+                    b.Position = UDim2.new(0, 8, 0, y)
+                    b.BackgroundColor3 = color
+                    b.BorderSizePixel = 0
+                    b.AutoButtonColor = false
+                    b.Font = Enum.Font.Arcade
+                    b.TextSize = 12
+                    b.TextColor3 = Color3.new(1, 1, 1)
+                    b.Text = textValue
+                    b.ZIndex = Z + 16
+                    b.Parent = adminPanel
+                    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+                    return b
+                end
+                local immortalBtn = adminBtn("المناعة: إيقاف", 32, Color3.fromRGB(75, 65, 100))
+                local moneyBtn = adminBtn("الفلوس اللانهائية: إيقاف", 66, Color3.fromRGB(75, 65, 100))
+
+                local levelBox = Instance.new("TextBox")
+                levelBox.Size = UDim2.new(0.48, -10, 0, 32)
+                levelBox.Position = UDim2.new(0, 8, 0, 104)
+                levelBox.BackgroundColor3 = Color3.fromRGB(40, 42, 65)
+                levelBox.BorderSizePixel = 0
+                levelBox.Font = Enum.Font.GothamBold
+                levelBox.TextSize = 14
+                levelBox.TextColor3 = Color3.new(1, 1, 1)
+                levelBox.PlaceholderText = "رقم المستوى"
+                levelBox.PlaceholderColor3 = Color3.fromRGB(170, 170, 185)
+                levelBox.Text = ""
+                levelBox.ClearTextOnFocus = false
+                levelBox.ZIndex = Z + 16
+                levelBox.Parent = adminPanel
+                Instance.new("UICorner", levelBox).CornerRadius = UDim.new(0, 7)
+
+                local setLevelBtn = Instance.new("TextButton")
+                setLevelBtn.Size = UDim2.new(0.52, -10, 0, 32)
+                setLevelBtn.Position = UDim2.new(0.48, 2, 0, 104)
+                setLevelBtn.BackgroundColor3 = Color3.fromRGB(95, 75, 175)
+                setLevelBtn.BorderSizePixel = 0
+                setLevelBtn.AutoButtonColor = false
+                setLevelBtn.Font = Enum.Font.Arcade
+                setLevelBtn.TextSize = 12
+                setLevelBtn.TextColor3 = Color3.new(1, 1, 1)
+                setLevelBtn.Text = "انتقل للمستوى"
+                setLevelBtn.ZIndex = Z + 16
+                setLevelBtn.Parent = adminPanel
+                Instance.new("UICorner", setLevelBtn).CornerRadius = UDim.new(0, 7)
+
+                local adminClose = adminBtn("إغلاق", 142, Color3.fromRGB(65, 65, 80))
+                adminButton.Activated:Connect(function()
+                    adminOpen = not adminOpen
+                    adminPanel.Visible = adminOpen
+                end)
+                adminClose.Activated:Connect(function()
+                    adminOpen = false
+                    adminPanel.Visible = false
+                end)
+                immortalBtn.Activated:Connect(function()
+                    adminImmortal = not adminImmortal
+                    immortalBtn.Text = "المناعة: " .. (adminImmortal and "تشغيل" or "إيقاف")
+                    immortalBtn.BackgroundColor3 = adminImmortal and Color3.fromRGB(35, 135, 85) or Color3.fromRGB(75, 65, 100)
+                    toast(adminImmortal and "🛡️ صرت لا تموت" or "تم إيقاف المناعة")
+                end)
+                moneyBtn.Activated:Connect(function()
+                    if not adminInfiniteMoney then
+                        adminSavedCoins = data.coins
+                        adminInfiniteMoney = true
+                        data.coins = 999999999
+                    else
+                        adminInfiniteMoney = false
+                        data.coins = math.max(0, tonumber(adminSavedCoins) or 0)
+                        adminSavedCoins = nil
+                    end
+                    saveData()
+                    moneyBtn.Text = "الفلوس اللانهائية: " .. (adminInfiniteMoney and "تشغيل" or "إيقاف")
+                    moneyBtn.BackgroundColor3 = adminInfiniteMoney and Color3.fromRGB(35, 135, 85) or Color3.fromRGB(75, 65, 100)
+                    refreshHud()
+                    refreshLobby()
+                    toast(adminInfiniteMoney and "🪙 تم تفعيل الفلوس اللانهائية" or "تم إيقاف الفلوس اللانهائية")
+                end)
+                setLevelBtn.Activated:Connect(function()
+                    local targetLevel = tonumber(levelBox.Text)
+                    if not targetLevel or targetLevel < 1 or targetLevel > 999 then
+                        toast("اكتب مستوى من 1 إلى 999")
+                        return
+                    end
+                    targetLevel = math.floor(targetLevel)
+                    if state == "lobby" or state == "dead" or state == "paused" then
+                        startRun()
+                    end
+                    level = targetLevel
+                    foods = (targetLevel - 1) * FOODS_PER_LEVEL
+                    tickDt = levelDt(targetLevel)
+                    clearRocks()
+                    for _ = 1, math.min(14, math.max(0, targetLevel - 1) * 2) do addRock() end
+                    panel.Visible = false
+                    refreshHud()
+                    toast("⚡ انتقلت إلى المستوى " .. targetLevel)
+                end)
+
+                local function setWrap(v)
+                    wrapMode = v
+                    data.wrap = v
+                    saveData()
+                    styleEdges()
+                    refreshLobby()
+                end
+                wallsBtn.Activated:Connect(function() setWrap(false) end)
+                wrapBtn.Activated:Connect(function() setWrap(true) end)
+                playBtn.Activated:Connect(function()
+                    if state == "lobby" then startRun() end
+                end)
+                shopBtn.Activated:Connect(function()
+                    if state == "lobby" then openSheet("shop") end
+                end)
+                bagBtn.Activated:Connect(function()
+                    if state == "lobby" then openSheet("bag") end
+                end)
+                backBtn.Activated:Connect(function()
+                    if state == "shop" or state == "bag" then goLobby() end
+                end)
+                featuresTab.Activated:Connect(function()
+                    if state == "shop" or state == "bag" then
+                        setFeaturesMode(not featuresMode)
+                    end
+                end)
+                magnetBtn.Activated:Connect(function()
+                    data.features = data.features or {magnet = false, emptyMap = false}
+                    if not data.features.magnet then
+                        local price = FEATURE_PRICES.magnet
+                        if data.coins < price then
+                            toast("🪙 ناقصك " .. (price - data.coins) .. " عملة لشراء المغناطيس")
+                            return
+                        end
+                        data.coins = data.coins - price
+                        data.features.magnet = true
+                        magnetEnabled = true
+                        magnetActiveUntil, magnetReadyAt = 0, 0
+                        saveData()
+                        toast("🎉 اشتريت المغناطيس بشكل دائم!")
+                    else
+                        magnetEnabled = not magnetEnabled
+                        if not magnetEnabled then magnetActiveUntil, magnetReadyAt = 0, 0 end
+                        toast(magnetEnabled and "🧲 تم تشغيل شفط التفاح" or "تم إيقاف شفط التفاح")
+                    end
+                    refreshFeatureShop()
+                    refreshHud()
+                end)
+                emptyMapBtn.Activated:Connect(function()
+                    data.features = data.features or {magnet = false, emptyMap = false}
+                    if not data.features.emptyMap then
+                        local price = FEATURE_PRICES.emptyMap
+                        if data.coins < price then
+                            toast("🪙 ناقصك " .. (price - data.coins) .. " عملة لشراء الماب الفاضي")
+                            return
+                        end
+                        data.coins = data.coins - price
+                        data.features.emptyMap = true
+                        emptyMapEnabled = true
+                        emptyMapActiveUntil, emptyMapReadyAt = 0, 0
+                        saveData()
+                        toast("🎉 اشتريت الماب الفاضي بشكل دائم!")
+                    else
+                        emptyMapEnabled = not emptyMapEnabled
+                        emptyMapActiveUntil, emptyMapReadyAt = 0, 0
+                        toast(emptyMapEnabled and "🗺️ تم تفعيل الاختراق التلقائي" or "تم إيقاف اختراق الماب")
+                    end
+                    refreshFeatureShop()
+                    refreshHud()
+                end)
+                actBtn.Activated:Connect(function()
+                    if state ~= "shop" and state ~= "bag" then return end
+                    local sk = SKIN_BY_ID[selectedId]
+                    if not sk then return end
+                    if ownedSkin(sk.id) then
+                        if data.equipped ~= sk.id then
+                            data.equipped = sk.id
+                            saveData()
+                            toast("✅ جهّزت: " .. sk.name)
+                        end
+                    elseif data.coins >= sk.price then
+                        data.coins = data.coins - sk.price
+                        data.owned[sk.id] = true
+                        data.equipped = sk.id
+                        saveData()
+                        toast("🎉 اشتريت وجهّزت: " .. sk.name)
+                    else
+                        toast("🪙 ما يكفي العملات")
+                    end
+                    refreshSheet()
+                end)
+                goBtn.Activated:Connect(function()
+                    if state == "dead" then
+                        startRun()
+                    elseif state == "paused" then
+                        togglePauseImpl()
+                    end
+                end)
+                lobbyBtn.Activated:Connect(function()
+                    if state == "paused" then bankRunFn() end
+                    goLobby()
+                end)
+
+                resetGame()
+                goLobby()
+
+                -- 🖌️ رسم الثعبان (للعب وللمعاينة)
+                local function drawSnake(positions, n, fwdVec, t, flashRed)
+                    local sk = curSkin
+                    local hp = positions[1] + Vector3.new(0, 1.5, 0)
+                    local fwd = fwdVec.Unit
+                    local right = Vector3.new(-fwd.Z, 0, fwd.X)
+                    local RED = Color3.fromRGB(255, 70, 70)
+                    local yawHead = math.atan2(-fwd.X, -fwd.Z)
+                    local hs = (sk.shape == "ball") and 3 or 2.9
+                    head.Size = Vector3.new(hs, hs, hs)
+                    head.Color = flashRed and RED or skinColor(sk, 1, n, t)
+                    if sk.shape == "diamond" then
+                        head.CFrame = CFrame.new(hp) * CFrame.Angles(t * 2, yawHead, 0.615)
+                    else
+                        head.CFrame = CFrame.new(hp) * CFrame.Angles(0, yawHead, 0)
+                    end
+                    local ey = hp + Vector3.new(0, 0.7, 0) + fwd * 0.8
+                    eyeL.CFrame = CFrame.new(ey - right * 0.85)
+                    eyeR.CFrame = CFrame.new(ey + right * 0.85)
+                    pupL.CFrame = CFrame.new(ey - right * 0.85 + fwd * 0.32 + Vector3.new(0, 0.05, 0))
+                    pupR.CFrame = CFrame.new(ey + right * 0.85 + fwd * 0.32 + Vector3.new(0, 0.05, 0))
+                    local tongueOn = (math.floor(t * 3) % 2 == 0)
+                    tongue.Transparency = tongueOn and 0 or 1
+                    tongue.CFrame = CFrame.lookAt(hp + fwd * 2.1 - Vector3.new(0, 0.3, 0), hp + fwd * 3.4 - Vector3.new(0, 0.3, 0))
+                    -- إكسسوارات الرأس
+                    for _, a in ipairs(accParts) do
+                        local sp = a.spec
+                        local o = hp + right * sp.off[1] + Vector3.new(0, sp.off[2], 0) + fwd * sp.off[3]
+                        if sp.bob then o = o + Vector3.new(0, math.sin(t * 6 + sp.off[1]) * 0.15, 0) end
+                        a.part.CFrame = CFrame.new(o)
+                    end
+                    -- الجسم والمفاصل
+                    local isBall = (sk.shape == "ball")
+                    for i = 2, n do
+                        local seg = bodyBalls[i]
+                        if seg then
+                            local d = 2.5 - (i - 2) / math.max(1, n - 2) * 0.9
+                            if not isBall then d = 2.8 - (i - 2) / math.max(1, n - 2) * 0.7 end
+                            seg.Size = Vector3.new(d, d, d)
+                            local prev = positions[i - 1]
+                            local dv = prev - positions[i]
+                            local yaw = (dv.Magnitude > 0.01) and math.atan2(-dv.X, -dv.Z) or 0
+                            local base = CFrame.new(positions[i] + Vector3.new(0, d / 2 + 0.1, 0))
+                            if sk.shape == "diamond" then
+                                seg.CFrame = base * CFrame.Angles(t * 2 + i * 0.3, yaw, 0.615)
+                            elseif sk.shape == "block" then
+                                seg.CFrame = base * CFrame.Angles(0, yaw, 0)
+                            else
+                                seg.CFrame = base
+                            end
+                            seg.Color = flashRed and RED or skinColor(sk, i, n, t)
+                        end
+                    end
+                    if isBall then
+                        for i = 1, n - 1 do
+                            local j = joints[i]
+                            if j then
+                                local d = 2.3 - (i - 1) / math.max(1, n - 2) * 0.9
+                                local mid = (positions[i] + positions[i + 1]) / 2
+                                j.Size = Vector3.new(d, d, d)
+                                j.CFrame = CFrame.new(mid + Vector3.new(0, (i == 1 and 1.5 or d / 2 + 0.1), 0))
